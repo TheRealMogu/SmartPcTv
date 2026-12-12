@@ -116,6 +116,8 @@ Scelta consigliata, da confermare dopo il punto 3:
 - **Dispositivi** (*Impostazioni → Dispositivi*): elenco con nome, ultimo accesso e stato; *Rimuovi* revoca il token e chiude i collegamenti aperti; "Questo PC" non si rimuove.
 - **Aggiornamento da versioni precedenti.** Il vecchio codice unico (`auth.json`) diventa un telefono abbinato "Telefono" se un telefono si era già collegato, poi il file viene cancellato.
 
+Verifica completa del codice, punto per punto, con rischi residui: [SICUREZZA.md](SICUREZZA.md).
+
 ### 5.6 Siti a dominio dinamico (fin dalla v1, ricerca automatica inclusa)
 
 Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizzo fisso: al clic il server **risolve l'indirizzo giusto in quel momento**, poi apre quello.

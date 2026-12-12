@@ -49,6 +49,8 @@ Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (ma
 
 Gli script locali (`npm run home`, `npm run back`, `npm run send`, scorciatoia Ctrl+Alt+H) usano il token di "Questo PC" in `~/.config/salotto/local.token`.
 
+Altre difese: gli indirizzi dei siti sono solo `http(s)` senza credenziali (controllati alla creazione, alla modifica, alla lettura del file e a ogni apertura); la ricerca dei domini e le icone non possono raggiungere reti private (controllo sull'indirizzo a cui ci si collega, anche dopo i redirect); pagine con CSP restrittiva e intestazioni di sicurezza; i file in `~/.config/salotto/` sono 0600 (cartella 0700); il pulsante Home/Indietro delle pagine usa un canale a nome casuale che accetta solo due parole. Tabella completa dei controlli, con rischi residui, in [docs/SICUREZZA.md](docs/SICUREZZA.md).
+
 La connessione è HTTP in rete locale (niente HTTPS): va bene su una rete di casa fidata. Per lo stesso motivo il blocco dello schermo del telefono con Wake Lock può non essere disponibile: l'app prova comunque a tenere lo schermo acceso con un ripiego.
 
 ## Funzioni del sistema (facoltative, reversibili)
@@ -83,6 +85,7 @@ Chrome parte sempre con `--password-store=basic`: cookie e password del profilo 
 
 ```
 git pull
+npm ci            # versioni esatte da package-lock.json (serve Node 22)
 ./install.sh
 systemctl --user restart salotto.service    # oppure Esci da Salotto e riaprilo dall'icona
 ```

@@ -48,7 +48,10 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
   - `/api/sites` CRUD dei siti.
   - `/api/icon/:id` icona del sito (cache locale).
   - `/ws` canale comandi e aggiornamenti live.
-- **Dati**: `~/.config/salotto/sites.json`, scritto in modo atomico. Campi: `id`, `name`, `url`, `iconPath`, `order`, più per i siti a dominio dinamico (5.6): `dynamic` (bool), `lastGoodUrl`, `fallbackUrls[]`, `referencePages[]`, `domainPattern`, `signature`, `lastResolvedAt`.
+  - `/api/background` sfondo (5.7 e 6.5): lettura, salvataggio, caricamento foto.
+  - `/api/system` stato del PC per la schermata Sistema: indirizzo MAC, IP, sospensione (5.7).
+- **Dati**: `~/.config/salotto/sites.json`, scritto in modo atomico. Campi: `id`, `name`, `url`, `iconPath`, `order`, più per i siti a dominio dinamico (5.6): `dynamic` (bool), `lastGoodUrl`, `history[]` (storico, vedi 5.6), `fallbackUrls[]`, `referencePages[]`, `domainPattern`, `signature`, `lastResolvedAt`.
+- **Altri file in `~/.config/salotto/`**: `settings.json` (sensibilità del trackpad, sfondo, accento), `background.jpg` (foto di sfondo, 6.5), `tlds.txt` (elenco IANA in cache, 5.6).
 - **Aggiornamento live**: quando cambio i siti dal telefono, la home sulla TV si aggiorna subito via WebSocket.
 
 ## 5. Comportamento
@@ -110,24 +113,84 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 **Algoritmo di risoluzione**, in ordine, ogni passo con timeout breve e verifica della firma:
 
 1. `lastGoodUrl`. Se risponde (HTTP < 400) e la firma combacia: apri.
-2. `fallbackUrls[]`, provati in parallelo.
-3. `referencePages[]`: scarica la pagina, estrai i link che combaciano con `domainPattern`, provali in parallelo.
-4. **Scoperta automatica**, in due moduli separati e sostituibili:
-   - Sondaggio dei domini: prende il nome base e prova in parallelo le estensioni più comuni (`.com`, `.net`, `.org`, `.io`, `.to`, `.cc`, `.me`, `.one`, `.club`, `.top`, `.xyz`, `.it`, `.so`, `.tv`, e simili, lista in un file di configurazione). Prima DNS, poi richiesta HTTP.
-   - Ricerca web: interroga un motore di ricerca (provider configurabile, di default una pagina HTML pubblica) con il nome del sito, estrae i domini che combaciano con `domainPattern`, li prova. Questo modulo è fragile per natura: deve fallire in silenzio e non bloccare mai gli altri.
-5. Nessun candidato valido: mostra errore chiaro (vedi 7) e lascia aprire a mano un indirizzo.
+2. **Storico** (`history[]`): gli altri indirizzi che in passato hanno funzionato, provati per primi quelli con più successi (a parità, il più recente). Provati a gruppi in parallelo, rispettando l'ordine.
+3. `fallbackUrls[]`, provati in parallelo.
+4. `referencePages[]`: scarica la pagina, estrai i link che combaciano con `domainPattern`, provali in parallelo.
+5. **Scoperta automatica**, in due moduli separati e sostituibili:
+   - **Sondaggio dei domini**: prende il nome base e lo prova con **tutte le estensioni dell'elenco IANA**, non con una lista corta. Ogni candidato è `nome.estensione` (minuscolo) e deve combaciare con `domainPattern`. Tre fasi, ognuna restringe l'elenco della precedente:
+     1. **DNS** su tutti i candidati, in parallelo con concorrenza limitata (default 50 ricerche insieme, configurabile), timeout breve per ricerca. Si scartano i domini che non risolvono e quelli che risolvono a indirizzi privati, di loopback o link-local (il mini PC non deve mai essere indotto a collegarsi a macchine della LAN).
+     2. **Connessione TCP sulla porta 443** ai soli domini che hanno risolto, con timeout breve (default 1,5 s), in parallelo con concorrenza limitata. Si tiene solo chi accetta la connessione. Nessuna richiesta HTTP in questa fase.
+     3. **Pagina e firma** solo sui domini che hanno risposto al TCP, massimo 20 richieste HTTP in parallelo: si scarica la pagina e si verifica la firma. Redirect seguiti al massimo 3 volte; il dominio finale deve ancora combaciare con `domainPattern`.
+     Le fasi possono sovrapporsi (un dominio passa alla successiva appena ha superato la precedente), ma un dominio non salta mai una fase.
+   - **Ricerca web**: interroga un motore di ricerca (provider configurabile, di default una pagina HTML pubblica) con il nome del sito, estrae i domini che combaciano con `domainPattern`, li prova. Questo modulo è fragile per natura: deve fallire in silenzio e non bloccare mai gli altri.
+
+   **Elenco IANA delle estensioni**: `https://data.iana.org/TLD/tlds-alpha-by-domain.txt` (una estensione per riga, prima riga di commento con la versione, voci in maiuscolo, comprese quelle `XN--`).
+   - Scaricato dal mini PC e salvato in `~/.config/salotto/tlds.txt` (scrittura atomica). Mai scaricato a ogni clic: al primo avvio se manca, poi aggiornamento periodico (default ogni 30 giorni, controllando prima se la versione è cambiata).
+   - Prima di sostituire la cache si valida il file (formato delle righe, numero minimo di voci). Se il download fallisce si tiene la copia in cache; se non c'è nemmeno quella si usa una lista corta di riserva, inclusa nel programma (`.com`, `.net`, `.org`, `.io`, `.to`, `.cc`, `.me`, `.one`, `.club`, `.top`, `.xyz`, `.it`, `.so`, `.tv`, e simili).
+   - Ordine di prova nella scoperta: prima le estensioni degli indirizzi nello storico (più successi prima), poi le più comuni (file di configurazione con le priorità), poi tutte le altre. Così, se il tempo finisce, si perdono solo quelle più rare.
+   - Estensioni che risolvono qualunque nome (wildcard DNS) o accettano qualunque connessione non sono un problema: conta la firma sulla pagina.
+   - Budget di tempo: DNS e TCP hanno un tetto complessivo (default 4 s), il resto spetta alla pagina e alla firma. Il timeout totale di 10 s non cambia.
+6. Nessun candidato valido: mostra errore chiaro (vedi 7) e lascia aprire a mano un indirizzo.
 
 **Regole di sicurezza**, non negoziabili:
 
 - Un candidato è accettato **solo se** la firma combacia. Niente apertura di domini a caso (rischio cloni e pagine truffa).
 - Dopo una risoluzione riuscita: aggiorna `lastGoodUrl` e `lastResolvedAt`, e salva il nuovo dominio.
+- **Storico degli indirizzi** (`history[]`): per ogni sito dinamico si tiene l'elenco degli indirizzi che hanno funzionato, con `url`, `successes` (quante volte ha superato la verifica, firma compresa) e `lastSuccessAt` (data e ora dell'ultimo successo). Ogni risoluzione riuscita aumenta di uno `successes` dell'indirizzo usato e aggiorna la data; se l'indirizzo è nuovo, entra nell'elenco con 1. Un indirizzo che fallisce non viene cancellato, ma non conta come successo. L'elenco ha un tetto (default 20 voci): si scartano per prime quelle con meno successi e più vecchie. Si salva in `sites.json`, con scrittura atomica.
+- **Adattivo**: il sito ricorda sempre l'ultimo indirizzo valido (`lastGoodUrl`) e lo prova per primo. Lo storico decide l'ordine di tutti gli altri tentativi, quindi più un indirizzo ha funzionato, prima viene provato. Lo storico si vede e si può svuotare dalla sezione "Indirizzi" del sito.
 - Se il dominio è cambiato rispetto all'ultimo, notifica sulla TV per qualche secondo: "Indirizzo aggiornato: …".
-- Tutte le richieste di risoluzione partono dal mini PC, con timeout totale di 10 s, massimo 20 richieste in parallelo, `User-Agent` normale.
+- Tutte le richieste di risoluzione partono dal mini PC, con timeout totale di 10 s (dal clic), massimo 20 richieste HTTP in parallelo (le ricerche DNS e le connessioni TCP hanno un limite a parte, vedi passo 5), `User-Agent` normale.
 - Risultati in cache per 10 minuti, per non rifare la ricerca a ogni clic.
+- Se più candidati superano la firma, si apre il primo in ordine di priorità (5.6 punto 5); i candidati trovati dalla scoperta automatica hanno sempre la notifica "Indirizzo aggiornato: …" sulla TV.
 
 **Durante la ricerca**: la tessera mostra un piccolo indicatore e la scritta "Cerco l'indirizzo giusto…". Il telefono può sempre annullare con Indietro.
 
-**Gestione**: nella schermata del sito, sezione "Indirizzi" con l'indirizzo attuale, la lista di riserva modificabile, il pulsante "Cerca ora" e l'ora dell'ultimo aggiornamento.
+**Gestione**: nella schermata del sito, sezione "Indirizzi" con l'indirizzo attuale, la lista di riserva modificabile, lo storico (indirizzo, successi, data dell'ultimo, con "Svuota storico"), il pulsante "Cerca ora" e l'ora dell'ultimo aggiornamento.
+
+### 5.7 Avvio, istanza unica, sospensione e rete
+
+**Icona e avvio**
+
+- File `salotto.desktop` in `~/.local/share/applications` (compare nel menu di GNOME) e, se vuoi, una copia sul desktop (`xdg-user-dir DESKTOP`). Nota: GNOME 48 di base non mostra icone sul desktop, serve un'estensione (per esempio Desktop Icons NG); il menu funziona sempre.
+- L'icona lancia `salotto-launch`: avvia il server (servizio `systemd --user`, vedi 8) e Chrome sulla home `/tv`.
+- Gestito da `install.sh`, ripetibile.
+
+**Istanza unica**
+
+- Lock file in `$XDG_RUNTIME_DIR/salotto.lock` con il pid. Se il pid è vivo, un secondo avvio non apre un secondo server né un secondo Chrome: porta in primo piano la scheda esistente (DevTools `Target.activateTarget`) e la riporta sulla home. Se il pid non esiste più, il lock è vecchio e si ignora.
+- Chrome dedicato: se la porta 9222 risponde, si riusa sempre quello (già in 5.1).
+
+**Sospendi (dal telefono)**
+
+- Comando `suspend` su `/ws` e pulsante "Sospendi" nella schermata Sistema (6.3), con conferma ("Sospendere il mini PC?"). Il server esegue `systemctl suspend` come utente della sessione (senza `sudo`).
+- Dopo la sospensione il telefono perde il collegamento ed entra in "Riconnessione…": è normale. Per riaccendere si usa Wake-on-LAN (sotto).
+
+**Sblocco automatico al risveglio** (reversibile)
+
+- `gsettings set org.gnome.desktop.screensaver lock-enabled false`: niente blocco schermo al risveglio.
+- Login automatico GDM: in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<utente>` (richiede `sudo`).
+- Uno script `scripts/power-setup.sh apply|restore|status` salva i valori attuali e li ripristina. I comandi esatti vengono mostrati e approvati prima di eseguirli.
+- Compromesso: chi ha accesso fisico alla macchina ha la sessione. Su un mini PC da salotto è accettabile.
+- Rischio noto: con il login automatico il portachiavi di GNOME non viene sbloccato, e Chrome può chiedere la password del portachiavi per cookie e password salvate. Da decidere prima di fare il login nei servizi: password del portachiavi vuota, oppure `--password-store=basic` per il profilo dedicato (ma cambiarlo dopo fa perdere i login già salvati).
+
+**Wake-on-LAN**
+
+- Prerequisito nel BIOS/UEFI: attivare "Wake on LAN" / "Power on by PCIe". Non si può fare dal sistema.
+- Verifica scheda di rete (interfaccia `enp1s0` su questo PC): `sudo ethtool enp1s0 | grep Wake-on` deve mostrare `g` in `Supports Wake-on`.
+- Abilitazione persistente, una delle due, mostrata e approvata prima:
+  - **NetworkManager** (consigliata): `nmcli -t -f NAME,DEVICE connection show --active` per trovare il nome della connessione, poi `nmcli connection modify "<nome>" 802-3-ethernet.wake-on-lan magic` e `nmcli connection up "<nome>"`.
+  - **systemd (file `.link`)**: `/etc/systemd/network/50-wol.link` con `[Match]` sul `MACAddress` e `[Link]` con `WakeOnLan=magic`, poi riavvio.
+- Funziona dalla sospensione. Da spento (S5) dipende dal BIOS. Solo su cavo Ethernet.
+- Reversibile: `nmcli connection modify "<nome>" 802-3-ethernet.wake-on-lan default` (o rimozione del file `.link`).
+
+**Wake-on-LAN dall'iPhone**
+
+- Una PWA **non può** inviare il pacchetto magico: il browser non ha accesso a socket UDP né al broadcast di rete.
+- Alternative:
+  - un'app Wake-on-LAN dall'App Store (inserisci MAC, indirizzo di broadcast e porta UDP 9);
+  - la funzione Wake-on-LAN del router, se ce l'ha (di solito nella sua pagina web o app).
+- Il server può aiutare: la schermata Sistema mostra **indirizzo MAC, IP e indirizzo di broadcast** (letti da `/sys/class/net/<interfaccia>/address` e dalla configurazione di rete, via `GET /api/system`), con pulsante "Copia". Con il PC sospeso il server non risponde, quindi la PWA salva gli ultimi valori nella memoria locale del telefono, e va aperta almeno una volta prima di sospendere.
+- Valutazione: sì, conviene esporlo (costa poco, evita di cercare il MAC a mano). Resta protetto dal token (5.5).
 
 ## 6. Design
 
@@ -171,9 +234,14 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 
 **Schermata Trackpad** (principale)
 
-- Intestazione: pallino verde con "Salotto · connesso" a sinistra, pulsante tondo 44 px con icona griglia a destra (apre la gestione siti).
+- Intestazione: pallino verde con "Salotto · connesso" a sinistra, pulsante tondo 44 px con icona griglia a destra (apre Impostazioni).
 - Trackpad: occupa tutto lo spazio libero, superficie `#1C1C1E`, raggio 28 px, bordo 1 px. In basso tre righe di aiuto (14 px): "Un dito: muovi il cursore", "Tocca: clic", "Due dita: scorri la pagina".
 - Barra in basso, 5 pulsanti tondi da 52 px con etichetta da 11 px: Indietro, Home, **Tastiera** (colore accento), Vol −, Vol +.
+
+**Schermata Impostazioni**
+
+- Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Sistema**.
+- **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, "Rigenera token" (5.5).
 
 **Schermata Tastiera**
 
@@ -182,7 +250,7 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 - Sotto, trackpad ridotto sempre attivo, così posso cliccare nel campo giusto.
 - Tastiera di iOS in basso.
 
-**Schermata Gestione siti**
+**Schermata Gestione siti** (da Impostazioni, riga "I miei siti")
 
 - Titolo "I miei siti" (32 px, 700), "Fine" a destra.
 - Lista in una superficie arrotondata: maniglia di trascinamento, icona 40 px, nome e dominio, pulsante rimuovi (rosso, con conferma).
@@ -201,6 +269,17 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 
 Tutta l'interfaccia in italiano.
 
+### 6.5 Sfondo
+
+Schermata "Sfondo" nell'app del telefono (da Impostazioni). Lo sfondo vale per la home `/tv`; le pagine dei siti restano di Chrome.
+
+- **Tinte unite scure**: una fila di campioni tondi (44 px), tra cui il predefinito `#0B0B0D`. Proposta di valori, tutti molto scuri: `#0B0B0D`, `#111318`, `#0E1A2B`, `#1A1230`, `#14231C`, `#241416`.
+- **Foto dall'iPhone**: pulsante "Scegli foto" (selettore file di iOS). Il telefono la ridimensiona prima dell'invio (lato lungo massimo 3840 px) e la ricodifica in JPEG: così gestisce anche HEIC, toglie i dati EXIF (posizione) e il server non ha bisogno di librerie per le immagini. Il server accetta solo JPEG (controllo dei primi byte) fino a 10 MB.
+- **Sfocatura** (0–40 px) e **oscuramento** (0–80%): due cursori. Si applicano sulla TV via CSS, senza modificare il file: reversibili e immediati.
+- **Contrasto**: il testo deve restare leggibile, almeno 4.5:1. Il telefono misura la luminanza dello sfondo dopo sfocatura e oscuramento (95° percentile) e la confronta col testo più debole della home (terziario `#8E8E93`). Se il valore non basta, il cursore dell'oscuramento si blocca al minimo necessario e compare "Oscuramento minimo per leggere i testi". Il server rifiuta valori sotto quel minimo.
+- **Anteprima in tempo reale**: mentre muovo i cursori o scelgo una foto, la TV mostra subito il risultato (messaggi `/ws`, a frequenza limitata). "Salva" rende definitivo; "Annulla" e "Indietro" ripristinano lo sfondo salvato.
+- **Salvataggio**: `~/.config/salotto/background.jpg` e impostazioni in `~/.config/salotto/settings.json` (tipo, colore, sfocatura, oscuramento, minimo di oscuramento). Scrittura atomica. Per la TV restano valide le regole di 6.2 (margini, testi).
+
 ## 7. Stati ed errori
 
 - Telefono disconnesso: striscia in alto "Riconnessione…", riprova da solo con backoff.
@@ -208,22 +287,26 @@ Tutta l'interfaccia in italiano.
 - Sito non raggiungibile: Chrome mostra il suo errore; Home e Indietro devono funzionare comunque.
 - Dominio dinamico non risolto: sulla TV "Non trovo l'indirizzo giusto", sul telefono i pulsanti "Riprova" e "Modifica indirizzi". Niente apertura di indirizzi non verificati.
 - Se Chrome si chiude, il server lo riapre sulla home.
+- Dopo "Sospendi" il telefono mostra "Riconnessione…" finché il PC non si risveglia (Wake-on-LAN).
+- Foto di sfondo non valida o troppo grande: messaggio chiaro sul telefono, lo sfondo precedente resta.
 
 ## 8. Avvio automatico
 
 - Servizio `systemd --user` per il server, con restart automatico.
 - Chrome parte all'avvio della sessione GNOME sulla home `/tv` a schermo intero, tramite file `.desktop` in `~/.config/autostart`.
-- Script `install.sh` ripetibile e un `README` breve con: come rigenerare il token, dove sta `sites.json`, come aggiornare.
+- Il file `.desktop` di avvio dal menu e l'istanza unica sono in 5.7.
+- Script `install.sh` ripetibile (installa anche `salotto-launch`, i file `.desktop` e il servizio) e un `README` breve con: come rigenerare il token, dove sta `sites.json`, come aggiornare.
 
 ## 9. Fasi di lavoro
 
 Ogni fase si chiude con una verifica che posso fare io.
 
-1. **Server e home**: server, `/tv` con siti di prova da `sites.json`, avvio di Chrome col profilo dedicato.
-2. **Input**: cursore, clic, scroll, testo, tasti, volume. Prova con un sito vero.
+1. **Server e home** (fatta): server, `/tv` con siti di prova da `sites.json`, avvio di Chrome col profilo dedicato.
+2. **Input** (fatta): cursore, clic, scroll, testo, tasti, volume. Prova con un sito vero.
 3. **App telefono**: trackpad, tastiera, collegamento con token e QR.
-4. **Gestione siti e domini dinamici**: aggiungi, rimuovi, riordina, icone automatiche, aggiornamento live sulla TV, risoluzione dinamica completa (5.6) con ricerca automatica.
-5. **Rifinitura**: avvio automatico, errori, riconnessione, README.
+4. **Gestione siti e domini dinamici**: aggiungi, rimuovi, riordina, icone automatiche, aggiornamento live sulla TV, risoluzione dinamica completa (5.6) con elenco IANA e ricerca automatica.
+5. **Sfondo** (6.5): schermata Sfondo, tinte e foto, sfocatura e oscuramento, anteprima live sulla TV, controllo del contrasto.
+6. **Icona, istanza unica, Sospendi, Wake-on-LAN e rifinitura** (5.7): file `.desktop`, `salotto-launch`, lock file, comando e pulsante Sospendi, sblocco automatico, Wake-on-LAN con schermata Sistema, avvio automatico, errori, riconnessione, README.
 
 ## 10. Criteri di accettazione
 
@@ -234,6 +317,9 @@ Ogni fase si chiude con una verifica che posso fare io.
 - Dopo un riavvio del mini PC, tutto riparte da solo sulla home.
 - Nessuna porta raggiungibile da fuori la LAN, nessun accesso senza token.
 - Un sito a dominio dinamico, con il suo vecchio indirizzo non più valido, si apre comunque sul dominio giusto in meno di 10 s, e non apre mai un dominio la cui firma non combacia.
+- Lo sfondo scelto dal telefono compare subito in anteprima sulla TV, resta dopo il riavvio e il testo mantiene almeno 4.5:1 di contrasto.
+- Dall'icona nel menu parte tutto; un secondo clic non crea un secondo server né un secondo Chrome.
+- "Sospendi" dal telefono mette a riposo il PC; con Wake-on-LAN (app o router) si risveglia, senza schermata di blocco, e il telefono si ricollega da solo.
 
 ## 11. Decisioni
 
@@ -242,4 +328,7 @@ Prese: nome **Salotto**, accento **#0071E3**, porta server **3000**, Wayland + `
 Ancora aperte (da chiedermi, non da assumere):
 
 
-- Per i siti dinamici: firma, pagine di riferimento e lista delle estensioni da provare (le fornisco io per ogni sito).
+- Per i siti dinamici: firma e pagine di riferimento (le fornisco io per ogni sito). Le estensioni non servono più: si usa l'elenco IANA completo.
+- Portachiavi con il login automatico: password vuota oppure `--password-store=basic` (5.7).
+- App Wake-on-LAN per iPhone o funzione del router: da scegliere.
+- Icone sul desktop: serve un'estensione di GNOME, da decidere se installarla.

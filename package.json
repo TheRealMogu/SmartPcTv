@@ -16,7 +16,9 @@
     "back": "curl -fsS -X POST http://127.0.0.1:${SALOTTO_PORT:-3000}/api/nav/back && echo",
     "send": "tsx scripts/send.ts",
     "cursor:big": "scripts/cursor-size.sh big",
-    "cursor:restore": "scripts/cursor-size.sh restore"
+    "cursor:restore": "scripts/cursor-size.sh restore",
+    "shortcut:apply": "scripts/home-shortcut.sh apply",
+    "shortcut:restore": "scripts/home-shortcut.sh restore"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

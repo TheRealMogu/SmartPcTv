@@ -118,6 +118,13 @@ function connect() {
         toast("iPhone collegato");
       }
       wasConnected = msg.phoneConnected;
+      if (!previewing) applyBackground(msg.background);
+    } else if (msg.type === "bg-preview") {
+      previewing = true;
+      applyBackground(msg.background);
+    } else if (msg.type === "bg-preview-end") {
+      previewing = false;
+      applyBackground(lastBg);
     } else if (msg.type === "pairing-changed") {
       if (modalKind === "pairing" || !autoShown) {
         autoShown = true;
@@ -267,3 +274,29 @@ function openPower() {
 
 $("btn-settings").addEventListener("click", openPairing);
 $("btn-power").addEventListener("click", openPower);
+
+
+// --- Sfondo: tinta unita o foto con sfocatura e oscuramento ---
+let previewing = false;
+let lastBg = null;
+function applyBackground(bg) {
+  if (!bg) return;
+  lastBg = bg;
+  const img = $("bg-img");
+  const dim = $("bg-dim");
+  if (bg.kind === "photo") {
+    const url = `/api/background/photo?v=${bg.photoVersion}`;
+    if (img.dataset.url !== url) {
+      img.dataset.url = url;
+      img.style.backgroundImage = `url("${url}")`;
+    }
+    img.style.display = "block";
+    img.style.filter = `blur(${bg.blur}px)`;
+    dim.style.opacity = String(bg.dim / 100);
+    document.body.style.background = "#000";
+  } else {
+    img.style.display = "none";
+    dim.style.opacity = "0";
+    document.body.style.background = bg.color;
+  }
+}

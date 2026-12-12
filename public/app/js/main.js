@@ -8,6 +8,7 @@ import { padSettingsScreen } from "../screens/padSettings.js";
 import { systemScreen } from "../screens/system.js";
 import { pairScreen } from "../screens/pair.js";
 import { sitesScreen } from "../screens/sites.js";
+import { backgroundScreen } from "../screens/background.js";
 import { siteFormScreen } from "../screens/siteForm.js";
 
 register("trackpad", trackpadScreen);
@@ -18,6 +19,7 @@ register("system", systemScreen);
 register("pair", pairScreen);
 register("sites", sitesScreen);
 register("siteForm", siteFormScreen);
+register("background", backgroundScreen);
 
 // Il QR porta il codice nel frammento dell'indirizzo.
 

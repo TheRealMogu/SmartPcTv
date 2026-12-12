@@ -16,7 +16,7 @@ import { FailureLimiter, normalizeBackground } from "./settings.js";
 import { Opener, realResolverDeps } from "./opener.js";
 import type { TldStore } from "./tlds.js";
 import { registerSiteRoutes } from "./routes/sites.js";
-import { registerBackgroundRoutes } from "./routes/background.js";
+import { registerBackgroundRoutes, sanitizeBackground } from "./routes/background.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
@@ -186,7 +186,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
 
   app.get("/api/settings", async () => seed.settings.get());
   app.put("/api/settings", async (req) => {
-    const next = await seed.settings.update(req.body as Record<string, unknown>);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background) });
     ctx.pushState();
     return next;
   });
@@ -283,8 +284,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       }
       case "bg-preview": {
         // Anteprima in tempo reale sulla TV: non si salva.
-        const bg = normalizeBackground(msg.background, seed.settings.get().background);
-        ctx.broadcast({ type: "bg-preview", background: bg, pending: msg.pending === true }, "tv");
+        const bg = normalizeBackground(sanitizeBackground(msg.background), seed.settings.get().background);
+        ctx.broadcast({ type: "bg-preview", background: bg }, "tv");
         return;
       }
       case "bg-preview-end":

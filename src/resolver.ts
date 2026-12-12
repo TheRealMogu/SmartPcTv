@@ -1,3 +1,4 @@
+import { setMaxListeners } from "node:events";
 import type { Site } from "./sites.js";
 import { Semaphore } from "./net-safe.js";
 import { discover, type DiscoveryDeps } from "./discovery.js";
@@ -83,6 +84,7 @@ export async function resolveSite(site: Site, deps: ResolverDeps, opts: { signal
   if (!site.dynamic) return { url: site.url, source: "static", changed: false };
   // Tetto totale (10 s dal clic) e annullo dal telefono. Timer normale, non unref: lo ripuliamo noi.
   const ctl = new AbortController();
+  setMaxListeners(200, ctl.signal);
   const timer = setTimeout(() => ctl.abort(), opts.totalMs ?? TOTAL_MS);
   const onAbort = () => ctl.abort();
   opts.signal?.addEventListener("abort", onAbort, { once: true });

@@ -82,6 +82,11 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
 }
 .toast.show { opacity: 1; }
 
+.bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+.bg-img { position: absolute; inset: -4%; background-size: cover; background-position: center; display: none; }
+.bg-dim { position: absolute; inset: 0; background: #000; opacity: 0; }
+#stage { z-index: 1; }
+
 /* Ingranaggio e alimentazione */
 .tools { display: flex; align-items: center; gap: 16px; }
 .round {

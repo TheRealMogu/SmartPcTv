@@ -11,7 +11,7 @@ Prerequisiti, una volta sola (richiedono `sudo`, quindi li fai tu):
 
 | Cosa | Perché |
 |---|---|
-| Node.js 20 o più, Google Chrome (`google-chrome-stable`) | il server e il browser |
+| Node.js 22 o più (LTS), Google Chrome (`google-chrome-stable`) | il server e il browser |
 | `ydotool` da `trixie-backports`, servizio utente `systemctl --user enable --now ydotool.service` | muovere il cursore e cliccare su Wayland |
 | regola udev `uaccess` su `/dev/uinput` (`/etc/udev/rules.d/70-salotto-uinput.rules`) | `ydotoold` crea il dispositivo senza essere root. Nessun gruppo `input` |
 | `wpctl` (PipeWire) | volume |

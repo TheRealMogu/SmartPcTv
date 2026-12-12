@@ -30,8 +30,8 @@ if [ "${UNINSTALL:-0}" = 1 ]; then
 fi
 
 echo "== Controlli"
-command -v node >/dev/null || { echo "Manca Node.js (serve la versione 20 o più)." >&2; exit 1; }
-[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js troppo vecchio: serve la 20 o più." >&2; exit 1; }
+command -v node >/dev/null || { echo "Manca Node.js (serve la versione 22 o più)." >&2; exit 1; }
+[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { echo "Node.js troppo vecchio: serve la 22 o più." >&2; exit 1; }
 command -v google-chrome-stable >/dev/null || echo "! Google Chrome non trovato (google-chrome-stable): installalo prima di avviare."
 command -v ydotool >/dev/null || echo "! ydotool non trovato: il trackpad non muoverà il cursore (vedi README, 'Prerequisiti')."
 command -v wpctl >/dev/null || echo "! wpctl non trovato: i pulsanti del volume non funzioneranno."

@@ -335,3 +335,16 @@ test("fsutil: tante scritture insieme sullo stesso file non si pestano i piedi (
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("dipendenze: versioni esatte, Node 22 richiesto, package-lock presente e coerente", async () => {
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const lock = JSON.parse(await readFile(new URL("../package-lock.json", import.meta.url), "utf8"));
+  for (const sec of ["dependencies", "devDependencies"]) {
+    for (const [name, ver] of Object.entries(pkg[sec] as Record<string, string>)) {
+      assert.match(ver, /^\d+\.\d+\.\d+$/, `${name}@${ver}: versione non esatta`);
+      assert.equal(lock.packages[`node_modules/${name}`].version, ver, `${name}: package-lock diverso da package.json`);
+    }
+  }
+  assert.equal(pkg.engines.node, ">=22");
+  assert.match(await readFile(new URL("../.npmrc", import.meta.url), "utf8"), /save-exact=true/);
+});

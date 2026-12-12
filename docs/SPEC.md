@@ -4,7 +4,7 @@ Nome provvisorio: **Salotto** (da confermare).
 
 ## 1. Obiettivo
 
-Mini PC Debian (KDE) collegato a un monitor/TV. Voglio usarlo come una smart TV dal divano:
+Mini PC Debian (GNOME su Wayland) collegato a un monitor/TV. Voglio usarlo come una smart TV dal divano:
 
 - Sul monitor: una home stile Apple TV con icone grandi, una per sito (Disney+, Netflix, ecc.).
 - Dall'iPhone 15 Pro: un trackpad a schermo intero più una tastiera, per muovere il cursore, cliccare, scrivere nelle ricerche.
@@ -23,7 +23,7 @@ Mini PC Debian (KDE) collegato a un monitor/TV. Voglio usarlo come una smart TV 
 
 Claude Code deve **prima verificare e riportarmi**, senza installare nulla:
 
-1. Sessione grafica: X11 o Wayland (`echo $XDG_SESSION_TYPE`). Cambia il modo di simulare mouse e tastiera (vedi 5.3).
+1. Sessione grafica: X11 o Wayland (`echo $XDG_SESSION_TYPE`). Verificato: **Wayland** (GNOME). Il mouse si simula con `ydotool` (vedi 5.3).
 2. Versione di Node, percorso di Chrome (`google-chrome` o `google-chrome-stable`), server audio (PipeWire o PulseAudio).
 3. Dove si trova il profilo Chrome che uso oggi, per non romperlo.
 4. IP del mini PC in LAN e se ha già servizi sulle porte che vuoi usare.
@@ -72,11 +72,11 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
 
 Scelta consigliata, da confermare dopo il punto 3:
 
-- **Cursore e scroll**: input a livello di sistema, così il cursore è un vero cursore visibile su qualunque pagina, anche in video a schermo intero. X11: `xdotool`. Wayland: `ydotool` (richiede `uinput` e permessi, da configurare).
+- **Cursore e scroll**: input a livello di sistema, così il cursore è un vero cursore visibile su qualunque pagina, anche in video a schermo intero. Wayland (GNOME): `ydotool` (richiede `ydotoold` e permessi su `/dev/uinput`, da configurare in fase 2).
 - **Testo scritto dal telefono**: via DevTools `Input.insertText` sulla scheda attiva. Gestisce accenti e caratteri Unicode, cosa che `xdotool type` e `ydotool type` fanno male.
 - **Tasti speciali** (Invio, Backspace, Tab, frecce): `Input.dispatchKeyEvent`.
 - **Volume**: `wpctl set-volume` (PipeWire) o `pactl` (PulseAudio), a passi del 5%.
-- Dimensione del cursore grande (circa 48 px) sul tema KDE, per vederlo dal divano.
+- Dimensione del cursore grande (48 px) con `gsettings set org.gnome.desktop.interface cursor-size 48`, per vederlo dal divano.
 
 ### 5.4 Trackpad dal telefono
 
@@ -212,7 +212,7 @@ Tutta l'interfaccia in italiano.
 ## 8. Avvio automatico
 
 - Servizio `systemd --user` per il server, con restart automatico.
-- Chrome parte all'avvio della sessione KDE sulla home `/tv` a schermo intero.
+- Chrome parte all'avvio della sessione GNOME sulla home `/tv` a schermo intero, tramite file `.desktop` in `~/.config/autostart`.
 - Script `install.sh` ripetibile e un `README` breve con: come rigenerare il token, dove sta `sites.json`, come aggiornare.
 
 ## 9. Fasi di lavoro
@@ -235,10 +235,11 @@ Ogni fase si chiude con una verifica che posso fare io.
 - Nessuna porta raggiungibile da fuori la LAN, nessun accesso senza token.
 - Un sito a dominio dinamico, con il suo vecchio indirizzo non più valido, si apre comunque sul dominio giusto in meno di 10 s, e non apre mai un dominio la cui firma non combacia.
 
-## 11. Decisioni ancora aperte (da chiedermi, non da assumere)
+## 11. Decisioni
 
-- Nome definitivo dell'app.
-- Colore d'accento definitivo.
-- Elenco iniziale dei siti.
-- X11 o Wayland (lo scopre Claude Code al punto 3 e propone di conseguenza).
+Prese: nome **Salotto**, accento **#0071E3**, porta server **3000**, Wayland + `ydotool`, GNOME, siti iniziali = quelli del mockup, Inter in locale (`@fontsource/inter`). Fino alla fase 3 (token) il server risponde solo su `127.0.0.1`.
+
+Ancora aperte (da chiedermi, non da assumere):
+
+
 - Per i siti dinamici: firma, pagine di riferimento e lista delle estensioni da provare (le fornisco io per ogni sito).

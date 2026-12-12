@@ -1,7 +1,7 @@
 import type { SiteStore } from "./sites.js";
 import type { SettingsStore, AuthStore } from "./settings.js";
 import type { LanInfo } from "./network.js";
-import type { Resolved } from "./resolver.js";
+import type { Outcome } from "./resolver.js";
 import type { Site } from "./sites.js";
 
 /** Messaggio verso i client WebSocket. */
@@ -24,7 +24,7 @@ export interface Context {
   /** Cartella delle icone dei siti. */
   iconDir?: string;
   /** Cerca l'indirizzo giusto di un sito a dominio dinamico ("Cerca ora"). */
-  resolve: (site: Site) => Promise<Resolved | null>;
+  resolve: (site: Site) => Promise<Outcome>;
   /** Dimentica l'indirizzo in cache di un sito. */
   forget: (id: string) => void;
   /** Esce dall'applicazione: ferma server e Chrome dedicato. */

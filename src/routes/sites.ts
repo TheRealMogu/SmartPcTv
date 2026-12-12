@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import type { Context } from "../context.js";
 import { fetchIcon, iconPathFor, removeIcon } from "../icons.js";
+import { summarizeSteps } from "../resolver.js";
 import { normalizeUrl, type Site } from "../sites.js";
 
 type Body = Record<string, unknown>;
@@ -143,9 +144,11 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
     const s = store.get(req.params.id);
     if (!s) return reply.code(404).send({ ok: false, error: "Sito non trovato" });
     ctx.forget(s.id);
-    const r = await ctx.resolve(s);
+    const { resolved: r, steps } = await ctx.resolve(s);
     changed();
-    return r ? { ok: true, url: r.url, changed: r.changed, source: r.source } : { ok: false, error: "Nessun indirizzo valido trovato" };
+    return r
+      ? { ok: true, url: r.url, changed: r.changed, source: r.source, steps }
+      : { ok: false, error: "Nessun indirizzo valido trovato", detail: summarizeSteps(steps), steps };
   });
 
   app.delete<{ Params: { id: string } }>("/api/sites/:id/history", async (req, reply) => {

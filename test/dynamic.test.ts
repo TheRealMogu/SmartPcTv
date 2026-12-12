@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discover, type DiscoveryDeps } from "../src/discovery.js";
-import { ResolveCache, baseName, patternOf, resolveSite, signatureMatches, type ResolverDeps } from "../src/resolver.js";
+import { ResolveCache, baseName, patternOf, resolveDetailed, resolveSite, signatureMatches, summarizeSteps, type ResolverDeps } from "../src/resolver.js";
 import { SiteStore, normalizeUrl, type Site } from "../src/sites.js";
 import { TldStore, orderTlds, parseTlds } from "../src/tlds.js";
 import { hostsFromResults } from "../src/websearch.js";
@@ -74,9 +74,93 @@ test("1. l'ultimo indirizzo valido va per primo", async () => {
   assert.deepEqual(d.log, ["https://miosito.tv"]);
 });
 
-test("la firma sbagliata non basta: pagina diversa = rifiutata", async () => {
-  const r = await resolveSite(site({ tlds: undefined } as never), fakeDeps({ "miosito.tv": "<title>Truffa</title>" }));
+test("la firma sbagliata non basta per un indirizzo trovato dalla ricerca", async () => {
+  // Il sito scritto dall'utente non c'è; ne risponde uno con lo stesso nome ma un'altra pagina.
+  const web = { "miosito.cc": "<title>Truffa</title>" };
+  const r = await resolveSite(site(), fakeDeps(web));
   assert.equal(r, null);
+});
+
+test("l'indirizzo inserito che risponde si usa anche con firma diversa o pagina vuota", async () => {
+  for (const text of ["<title>Altro</title>", "", "<html></html>"]) {
+    const r = await resolveSite(site(), fakeDeps({ "miosito.tv": text }));
+    assert.equal(r?.source, "lastGood", `pagina: ${text}`);
+    assert.equal(r?.url, "https://miosito.tv");
+  }
+});
+
+test("indirizzo inserito: vale anche con sottodominio, due livelli o schema che non combacia", async () => {
+  for (const url of ["https://tv.miosito.net", "https://www.miosito.co.uk/home", "https://altronome.org"]) {
+    const r = await resolveSite(site({ url, domainPattern: "miosito\\.[a-z]{2,}" }), fakeDeps({ [new URL(url).hostname]: PAGE }));
+    assert.equal(r?.source, "lastGood", url);
+    assert.equal(r?.url, url);
+  }
+});
+
+test("indirizzo inserito: un 403 da robot non lo scarta, un 500 sì", async () => {
+  const withStatus = (status: number) => fakeDeps({}, { fetchPage: async (u) => ({ status, finalUrl: u, text: "" }) });
+  assert.equal((await resolveSite(site(), withStatus(403)))?.source, "lastGood");
+  assert.equal(await resolveSite(site({ signature: "" }), withStatus(503), { totalMs: 50 }), null);
+});
+
+test("firma vuota: l'indirizzo inserito funziona; scoperta e ricerca non partono", async () => {
+  const web = { "miosito.cc": PAGE };
+  assert.equal((await resolveSite(site({ signature: "" }), fakeDeps({ "miosito.tv": PAGE })))?.source, "lastGood");
+  const o = await resolveDetailed(site({ signature: "" }), fakeDeps(web));
+  assert.equal(o.resolved, null, "senza firma non si apre un sito trovato per nome");
+  assert.equal(o.steps.find((s) => s.id === "discovery")?.state, "skip");
+});
+
+test("l'indirizzo salvato nel sito si prova anche quando lastGoodUrl è morto", async () => {
+  const r = await resolveSite(site({ lastGoodUrl: "https://vecchio.tv" }), fakeDeps({ "miosito.tv": PAGE }));
+  assert.equal(r?.source, "entered");
+  assert.equal(r?.url, "https://miosito.tv");
+});
+
+test("il primo controllo ha un tempo suo: il tetto totale non lo taglia", async () => {
+  const slow = fakeDeps({}, { fetchPage: (u) => new Promise((res) => setTimeout(() => res({ status: 200, finalUrl: u, text: PAGE }), 120)) });
+  const r = await resolveSite(site(), slow, { totalMs: 30 });
+  assert.equal(r?.source, "lastGood");
+});
+
+test("esito per passaggio: elenco vuoto = saltato, non errore; riepilogo 'Provato: …'", async () => {
+  const o = await resolveDetailed(site(), fakeDeps({}), { firstMs: 200, totalMs: 300 });
+  assert.equal(o.resolved, null);
+  const byId = Object.fromEntries(o.steps.map((s) => [s.id, s.state]));
+  assert.equal(byId.lastGood, "ko");
+  assert.equal(byId.history, "skip");
+  assert.equal(byId.fallback, "skip");
+  assert.equal(byId.reference, "skip");
+  assert.equal(byId.discovery, "ko");
+  assert.match(summarizeSteps(o.steps), /^Provato: Ultimo indirizzo valido ko, Ricerca sulle estensioni ko, Ricerca sul web ko$/);
+  const ok = await resolveDetailed(site({ referencePages: ["https://elenco.example"] }), fakeDeps({ "elenco.example": "niente" }), { firstMs: 200, totalMs: 300 });
+  assert.equal(ok.steps.find((s) => s.id === "reference")?.detail, "nessun indirizzo nella pagina");
+});
+
+test("riproduzione con un server locale vero (firma finta)", async () => {
+  const { createServer } = await import("node:http");
+  const srv = createServer((req, res) => {
+    if (req.url === "/forbidden") return void res.writeHead(403).end("no");
+    res.writeHead(200, { "content-type": "text/html" }).end("<html><title>Pagina senza la firma</title></html>");
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const port = (srv.address() as { port: number }).port;
+  // Come fetchPage vera, ma senza il blocco delle reti private (qui il server è locale).
+  const local: ResolverDeps = fakeDeps({}, {
+    fetchPage: async (u) => {
+      const res = await fetch(u);
+      return { status: res.status, finalUrl: res.url, text: await res.text() };
+    },
+  });
+  try {
+    for (const path of ["/", "/forbidden"]) {
+      const url = `http://127.0.0.1:${port}${path}`;
+      const r = await resolveSite(site({ url, signature: "Mio Sito" }), local);
+      assert.equal(r?.url, url, `con "Dominio dinamico" attivo si apre come da spento (${path})`);
+    }
+  } finally {
+    srv.close();
+  }
 });
 
 test("2. storico: più successi prima, poi il più recente", async () => {
@@ -135,13 +219,16 @@ test("annullo: Indietro ferma la ricerca", async () => {
 test("timeout totale", async () => {
   const d = fakeDeps({}, { fetchPage: () => new Promise(() => {}) });
   const t = Date.now();
-  assert.equal(await resolveSite(site(), d, { totalMs: 80 }), null);
+  assert.equal(await resolveSite(site(), d, { firstMs: 30, totalMs: 80 }), null);
   assert.ok(Date.now() - t < 1000);
 });
 
-test("redirect verso dominio non ammesso: rifiutato; verso dominio ammesso: vale il nuovo", async () => {
+test("redirect verso dominio non ammesso: rifiutato (ricerca); verso dominio ammesso: vale il nuovo", async () => {
   const redirect = (to: string): ResolverDeps => fakeDeps({}, { fetchPage: async (u) => ({ status: 200, finalUrl: u.includes("miosito.tv") ? to : u, text: PAGE }) });
-  assert.equal(await resolveSite(site(), redirect("https://clone.biz/")), null);
+  // L'indirizzo inserito si apre com'è (il browser seguirà il redirect); un candidato trovato dalla ricerca no.
+  assert.equal((await resolveSite(site(), redirect("https://clone.biz/")))?.url, "https://miosito.tv");
+  const viaRef = fakeDeps({ "elenco.example": '<a href="https://miosito.xyz/">x</a>' }, { fetchPage: async (u) => (u.includes("elenco") ? { status: 200, finalUrl: u, text: '<a href="https://miosito.xyz/">x</a>' } : u.includes("miosito.xyz") ? { status: 200, finalUrl: "https://clone.biz/", text: PAGE } : null) });
+  assert.equal(await resolveSite(site({ referencePages: ["https://elenco.example"] }), viaRef, { firstMs: 50, totalMs: 100 }), null);
   const r = await resolveSite(site(), redirect("https://miosito.cc/home"));
   assert.equal(r?.url, "https://miosito.cc");
   assert.equal(r?.changed, true);

@@ -117,11 +117,11 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 - `fallbackUrls[]`: indirizzi alternativi che aggiungo io a mano.
 - `referencePages[]`: pagine esterne che tengono aggiornato l'elenco dei domini (opzionali).
 
-**Algoritmo di risoluzione**, in ordine, ogni passo con timeout breve e verifica della firma:
+**Algoritmo di risoluzione**, in ordine, ogni passo con timeout breve. Regola di fiducia: un indirizzo scritto dall'utente (o che ha già funzionato) si apre se il sito risponde, **senza** controllo di schema e firma: con "Dominio dinamico" acceso si apre ciò che si aprirebbe con l'opzione spenta. Schema e firma servono solo per gli indirizzi trovati dalla ricerca (passi 4 e 5). Senza firma la ricerca per estensioni e sul web non parte (non si apre un sito qualunque).
 
-1. `lastGoodUrl`. Se risponde (HTTP < 400) e la firma combacia: apri.
+1. `lastGoodUrl`, poi l'indirizzo inserito nel sito se è diverso. Se risponde (qualsiasi risposta HTTP sotto 500: un 403 da robot non conta come errore) si apre. Questo primo controllo ha 8 s suoi; il tetto di 10 s vale per i passi successivi.
 2. **Storico** (`history[]`): gli altri indirizzi che in passato hanno funzionato, provati per primi quelli con più successi (a parità, il più recente). Provati a gruppi in parallelo, rispettando l'ordine.
-3. `fallbackUrls[]`, provati in parallelo.
+3. `fallbackUrls[]` (scritti dall'utente: stessa fiducia del punto 1), provati in parallelo.
 4. `referencePages[]`: scarica la pagina, estrai i link che combaciano con `domainPattern`, provali in parallelo.
 5. **Scoperta automatica**, in due moduli separati e sostituibili:
    - **Sondaggio dei domini**: prende il nome base e lo prova con **tutte le estensioni dell'elenco IANA**, non con una lista corta. Ogni candidato è `nome.estensione` (minuscolo) e deve combaciare con `domainPattern`. Tre fasi, ognuna restringe l'elenco della precedente:
@@ -130,6 +130,8 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
      3. **Pagina e firma** solo sui domini che hanno risposto al TCP, massimo 20 richieste HTTP in parallelo: si scarica la pagina e si verifica la firma. Redirect seguiti al massimo 3 volte; il dominio finale deve ancora combaciare con `domainPattern`.
      Le fasi possono sovrapporsi (un dominio passa alla successiva appena ha superato la precedente), ma un dominio non salta mai una fase.
    - **Ricerca web**: interroga un motore di ricerca (provider configurabile, di default una pagina HTML pubblica) con il nome del sito, estrae i domini che combaciano con `domainPattern`, li prova. Questo modulo è fragile per natura: deve fallire in silenzio e non bloccare mai gli altri.
+
+   **Esito per passaggio.** Il risolutore restituisce, per ogni passo (ultimo indirizzo, indirizzo inserito, storico, riserva, pagine di riferimento, estensioni, ricerca web), `ok`, `ko` o `skip` (elenco vuoto o firma mancante: non è un errore) con il motivo. Quando la ricerca fallisce, TV e telefono mostrano: "Non trovo l'indirizzo di X. Provato: Ultimo indirizzo valido ko, Pagine di riferimento ko, …"; "Cerca ora" mostra lo stesso riepilogo. Lo schema predefinito accetta anche estensioni a due livelli (`co.uk`, `com.br`).
 
    **Elenco IANA delle estensioni**: `https://data.iana.org/TLD/tlds-alpha-by-domain.txt` (una estensione per riga, prima riga di commento con la versione, voci in maiuscolo, comprese quelle `XN--`).
    - Scaricato dal mini PC e salvato in `~/.config/salotto/tlds.txt` (scrittura atomica). Mai scaricato a ogni clic: al primo avvio se manca, poi aggiornamento periodico (default ogni 30 giorni, controllando prima se la versione è cambiata).

@@ -1,7 +1,7 @@
 import { navigate } from "./chrome.js";
 import { realDiscoveryDeps } from "./discovery.js";
 import { safeFetch } from "./net-safe.js";
-import { ResolveCache, resolveSite, type Resolved, type ResolverDeps } from "./resolver.js";
+import { ResolveCache, resolveDetailed, summarizeSteps, type Outcome, type ResolverDeps } from "./resolver.js";
 import type { Site, SiteStore } from "./sites.js";
 import type { TldStore } from "./tlds.js";
 import { webSearch } from "./websearch.js";
@@ -41,39 +41,41 @@ export class Opener {
     this.ctl = null;
   }
 
-  async open(site: Site): Promise<boolean> {
+  /** ok=false: nessun indirizzo trovato; `detail` dice cosa è stato provato. */
+  async open(site: Site): Promise<{ ok: boolean; detail?: string }> {
     this.cancel();
     if (!site.dynamic) {
       await this.go(site.url);
-      return true;
+      return { ok: true };
     }
     const cached = this.cache.get(site.id);
     if (cached) {
       await this.go(cached);
-      return true;
+      return { ok: true };
     }
-    const r = await this.resolve(site);
-    if (!r) return false;
-    await this.go(r.url);
-    return true;
+    const o = await this.resolve(site);
+    if (!o.resolved) return { ok: false, detail: summarizeSteps(o.steps) || undefined };
+    await this.go(o.resolved.url);
+    return { ok: true };
   }
 
   /** "Cerca ora": risolve senza aprire. */
-  async resolve(site: Site, announce = true): Promise<Resolved | null> {
+  async resolve(site: Site, announce = true): Promise<Outcome> {
     const ctl = new AbortController();
     this.ctl = ctl;
     if (announce) this.hooks.notice("Cerco l'indirizzo giusto…");
     try {
-      const r = await resolveSite(site, this.deps, { signal: ctl.signal });
-      if (ctl.signal.aborted) return null;
+      const o = await resolveDetailed(site, this.deps, { signal: ctl.signal });
+      const r = o.resolved;
+      if (ctl.signal.aborted) return { resolved: null, steps: o.steps };
       if (!r) {
         this.hooks.notice(`Non trovo l'indirizzo di ${site.name}`);
-        return null;
+        return o;
       }
       await this.store.recordSuccess(site.id, r.url);
       this.cache.set(site.id, r.url);
       if (r.changed) this.hooks.notice(`Indirizzo aggiornato: ${new URL(r.url).hostname.replace(/^www\./, "")}`);
-      return r;
+      return o;
     } finally {
       if (this.ctl === ctl) this.ctl = null;
     }

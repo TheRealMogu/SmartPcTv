@@ -130,8 +130,11 @@ function connect() {
         autoShown = true;
         openPairing();
       }
-    } else if (msg.type === "notice" || msg.type === "error") {
+    } else if (msg.type === "notice") {
       toast(msg.message);
+    } else if (msg.type === "error") {
+      // Se la ricerca di un sito fallisce, dice anche cosa è stato provato.
+      toast(msg.detail ? `${msg.message}. ${msg.detail}` : msg.message, msg.detail ? 9000 : 4000);
     }
   };
   ws.onclose = () => {

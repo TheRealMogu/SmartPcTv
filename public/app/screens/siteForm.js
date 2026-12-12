@@ -29,6 +29,7 @@ export function siteFormScreen(params) {
   const refs = h("textarea", { rows: 3, placeholder: "Un indirizzo per riga", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Pagine di riferimento" });
   const dynBox = h("div", { hidden: true });
   const addrBox = h("div", { hidden: true });
+  const stepsBox = h("div", null);
   const save = h("button", { class: "link r", onclick: () => submit() }, "Salva");
 
   const drawPreview = () => {
@@ -62,7 +63,7 @@ export function siteFormScreen(params) {
   dynBox.append(
     h("div", { class: "section" }, "Dominio dinamico"),
     h("div", { class: "fields", style: { marginTop: "10px" } }, field("Firma", signature), field("Schema", pattern), col("Indirizzi di riserva", fallback), col("Pagine di riferimento (opzionale)", refs)),
-    h("div", { class: "note" }, "La firma serve a riconoscere il sito giusto: una pagina senza queste parole non viene mai aperta."),
+    h("div", { class: "note" }, "L'indirizzo che scrivi tu si apre sempre, se risponde. La firma serve a riconoscere il sito giusto quando se ne cerca uno nuovo: una pagina trovata senza queste parole non viene mai aperta."),
   );
 
   const drawAddresses = () => {
@@ -95,10 +96,19 @@ export function siteFormScreen(params) {
     try {
       const r = await api(`/api/sites/${params.id}/resolve`, { method: "POST" });
       toast(r.ok ? (r.changed ? `Nuovo indirizzo: ${domainOf(r.url)}` : "L'indirizzo è ancora valido") : "Nessun indirizzo valido trovato", 3000);
+      showSteps(r.steps, r.detail);
       await load();
-    } catch {
+    } catch (e) {
       toast("Ricerca non riuscita");
     }
+  }
+  /** Sotto i bottoni: cosa è stato provato, anche quando la ricerca va a buon fine. */
+  function showSteps(steps, detail) {
+    stepsBox.replaceChildren();
+    if (!steps?.length) return;
+    stepsBox.append(h("div", { class: "section" }, "Cosa è stato provato"));
+    const tried = steps.filter((x) => x.state !== "skip");
+    stepsBox.append(h("div", { class: "note" }, detail || `Provato: ${tried.map((x) => `${x.label} ${x.state}`).join(", ")}`));
   }
   async function clearHist() {
     await api(`/api/sites/${params.id}/history`, { method: "DELETE" }).catch(() => {});
@@ -162,6 +172,7 @@ export function siteFormScreen(params) {
       err,
       dynBox,
       addrBox,
+      stepsBox,
       editing
         ? h(
             "div",

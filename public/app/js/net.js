@@ -1,6 +1,7 @@
 // Collegamento al mini PC: codice, API, WebSocket con riconnessione.
 
 const KEY = "salotto.token";
+export const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname);
 const $ = (id) => document.getElementById(id);
 
 export const store = {
@@ -87,13 +88,14 @@ function setConnected(v) {
 
 export function connect() {
   wanted = true;
-  if (!store.token) return;
+  if (!store.token && !isLocal) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   clearTimeout(retryTimer);
   const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws = sock;
   sock.onopen = () => {
-    sock.send(JSON.stringify({ type: "auth", token: store.token }));
+    // Dal PC (loopback) il server non chiede il codice.
+    if (!isLocal) sock.send(JSON.stringify({ type: "auth", token: store.token }));
   };
   sock.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);

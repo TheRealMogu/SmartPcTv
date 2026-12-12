@@ -1,6 +1,8 @@
 import type { SiteStore } from "./sites.js";
 import type { SettingsStore, AuthStore } from "./settings.js";
 import type { LanInfo } from "./network.js";
+import type { Resolved } from "./resolver.js";
+import type { Site } from "./sites.js";
 
 /** Messaggio verso i client WebSocket. */
 export type Outgoing = Record<string, unknown> & { type: string };
@@ -19,6 +21,12 @@ export interface Context {
   pushState: () => void;
   /** Chiude i telefoni collegati (codice rigenerato). */
   kickPhones: () => void;
+  /** Cartella delle icone dei siti. */
+  iconDir?: string;
+  /** Cerca l'indirizzo giusto di un sito a dominio dinamico ("Cerca ora"). */
+  resolve: (site: Site) => Promise<Resolved | null>;
+  /** Dimentica l'indirizzo in cache di un sito. */
+  forget: (id: string) => void;
   /** Esce dall'applicazione: ferma server e Chrome dedicato. */
   quit: () => Promise<void>;
 }

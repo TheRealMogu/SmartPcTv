@@ -1,6 +1,7 @@
 import { PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
 import { SiteStore } from "./sites.js";
 import { SettingsStore, AuthStore } from "./settings.js";
+import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
 import { ensureChrome, goBack, goHome, quitChrome, watchChrome } from "./chrome.js";
@@ -10,6 +11,8 @@ const store = new SiteStore();
 await store.load();
 const settings = new SettingsStore();
 await settings.load();
+const tlds = new TldStore();
+void tlds.init().then(() => console.log(`[tlds] ${tlds.all().length} estensioni`));
 const auth = new AuthStore();
 await auth.load();
 console.log(`[sites] ${store.list().length} siti da ${SITES_FILE}`);
@@ -30,7 +33,7 @@ const quit = async () => {
   process.exit(0);
 };
 
-running = await buildServer({ store, settings, auth, port: PORT, lan: lanInfo, quit });
+running = await buildServer({ store, settings, auth, tlds, port: PORT, lan: lanInfo, quit });
 console.log(`[server] http://127.0.0.1:${PORT}/tv`);
 
 if (LAUNCH_CHROME) {

@@ -1,0 +1,107 @@
+import { Resolver } from "node:dns/promises";
+import { connect } from "node:net";
+import { isPrivateAddress } from "./network.js";
+import { Semaphore, withTimeout } from "./net-safe.js";
+
+export interface DiscoveryDeps {
+  /** Indirizzi pubblici del nome, oppure [] se non risolve o punta a reti private. */
+  dns(host: string): Promise<string[]>;
+  /** true se la porta 443 accetta la connessione. */
+  tcp(ip: string, timeoutMs: number): Promise<boolean>;
+  /** true se la pagina supera la verifica (firma compresa). */
+  page(host: string): Promise<boolean>;
+}
+
+export interface DiscoveryOpts {
+  base: string;
+  tlds: string[];
+  /** Il dominio candidato deve combaciare. */
+  matches: (host: string) => boolean;
+  dnsConcurrency?: number;
+  tcpConcurrency?: number;
+  tcpTimeoutMs?: number;
+  httpConcurrency?: number;
+  /** Tetto complessivo per DNS e TCP. */
+  budgetMs?: number;
+  signal?: AbortSignal;
+}
+
+/**
+ * Scoperta in tre fasi, ognuna restringe l'elenco della precedente:
+ * DNS → TCP 443 → pagina e firma. Un dominio passa alla fase dopo appena supera la
+ * precedente, ma non salta mai una fase. Ritorna gli host validi in ordine di priorità.
+ */
+export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<string[]> {
+  const dnsSem = new Semaphore(o.dnsConcurrency ?? 50);
+  const tcpSem = new Semaphore(o.tcpConcurrency ?? 50);
+  const httpSem = new Semaphore(o.httpConcurrency ?? 20);
+  const tcpMs = o.tcpTimeoutMs ?? 1500;
+  const started = Date.now();
+  const budgetMs = o.budgetMs ?? 4000;
+  const hosts = o.tlds.map((t) => `${o.base}.${t}`).filter((h) => o.matches(h));
+  const ok: boolean[] = new Array(hosts.length).fill(false);
+  const settled: boolean[] = new Array(hosts.length).fill(false);
+
+  return await new Promise<string[]>((resolve) => {
+    let pending = hosts.length;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve(hosts.filter((_, i) => ok[i]));
+    };
+    const check = () => {
+      // Uscita anticipata: il primo ok ha davanti solo candidati già chiusi.
+      const first = ok.indexOf(true);
+      if (first >= 0 && settled.slice(0, first).every(Boolean)) finish();
+      else if (pending === 0) finish();
+    };
+    const stopped = () => o.signal?.aborted || Date.now() - started > budgetMs;
+    o.signal?.addEventListener("abort", finish, { once: true });
+    if (hosts.length === 0) return finish();
+
+    hosts.forEach((host, i) => {
+      void (async () => {
+        try {
+          const ips = await dnsSem.run(async () => (stopped() ? [] : await deps.dns(host)));
+          if (ips.length === 0 || stopped()) return;
+          const up = await tcpSem.run(async () => (stopped() ? false : await deps.tcp(ips[0]!, tcpMs)));
+          if (!up || o.signal?.aborted) return;
+          ok[i] = await httpSem.run(async () => (o.signal?.aborted ? false : await deps.page(host)));
+        } catch {
+          /* candidato scartato */
+        } finally {
+          settled[i] = true;
+          pending--;
+          check();
+        }
+      })();
+    });
+  });
+}
+
+/** Implementazione vera: c-ares (veramente asincrona, non il pool di getaddrinfo) e socket TCP. */
+export function realDiscoveryDeps(page: (host: string) => Promise<boolean>): DiscoveryDeps {
+  const resolver = new Resolver({ timeout: 1500, tries: 1 });
+  return {
+    async dns(host) {
+      const found = await withTimeout(resolver.resolve4(host), 2500);
+      const ips = found ?? [];
+      if (ips.length === 0 || ips.some(isPrivateAddress)) return [];
+      return ips;
+    },
+    tcp(ip, timeoutMs) {
+      return new Promise((resolve) => {
+        const s = connect({ host: ip, port: 443, timeout: timeoutMs });
+        const end = (v: boolean) => {
+          s.destroy();
+          resolve(v);
+        };
+        s.once("connect", () => end(true));
+        s.once("timeout", () => end(false));
+        s.once("error", () => end(false));
+      });
+    },
+    page,
+  };
+}

@@ -11,14 +11,39 @@ export interface Site {
   order: number;
   /** Colore opaco scuro del monogramma, quando manca l'icona. */
   color?: string;
-  // Dominio dinamico (fase 4, vedi SPEC 5.6)
+  // Dominio dinamico (vedi SPEC 5.6)
   dynamic?: boolean;
   lastGoodUrl?: string;
+  history?: HistoryEntry[];
   fallbackUrls?: string[];
   referencePages?: string[];
   domainPattern?: string;
   signature?: string;
   lastResolvedAt?: string;
+}
+
+export interface HistoryEntry {
+  url: string;
+  successes: number;
+  lastSuccessAt: string;
+}
+
+export const HISTORY_CAP = 20;
+
+/** Aggiunge http(s):// se manca e controlla che sia un indirizzo web. Ritorna null se non lo è. */
+export function normalizeUrl(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  let t = input.trim();
+  if (!t || /\s/.test(t)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = `https://${t}`;
+  try {
+    const u = new URL(t);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (!u.hostname.includes(".") && u.hostname !== "localhost") return null;
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
 }
 
 /** Vista pubblica per la home: aggiunge dominio e sigla. */
@@ -45,6 +70,8 @@ const SEED: Array<Pick<Site, "name" | "url" | "color">> = [
 
 const FALLBACK_COLORS = ["#14316F", "#4A1621", "#0B3F4A", "#2E3440", "#3B2257", "#3A3F1D", "#4A2F17", "#14402B", "#2A3A55"];
 
+export const FALLBACK_PALETTE = FALLBACK_COLORS;
+
 export function domainOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -70,7 +97,7 @@ export function toView(s: Site, index: number): SiteView {
     domain: domainOf(s.url),
     monogram: monogramOf(s.name),
     color: s.color ?? FALLBACK_COLORS[index % FALLBACK_COLORS.length]!,
-    iconUrl: s.iconPath ? `/api/icon/${s.id}` : null,
+    iconUrl: s.iconPath ? `/api/icon/${s.id}?v=${encodeURIComponent(s.iconPath)}` : null,
   };
 }
 
@@ -127,5 +154,72 @@ export class SiteStore {
 
   views(): SiteView[] {
     return this.list().map(toView);
+  }
+
+  /** Nuovo sito in fondo all'elenco. */
+  async add(input: Pick<Site, "name" | "url"> & Partial<Site>): Promise<Site> {
+    const order = this.sites.reduce((m, x) => Math.max(m, x.order), -1) + 1;
+    const site: Site = {
+      iconPath: null,
+      color: FALLBACK_COLORS[this.sites.length % FALLBACK_COLORS.length],
+      ...input,
+      id: randomUUID(),
+      order,
+    };
+    this.sites.push(site);
+    await this.save();
+    return site;
+  }
+
+  async update(id: string, patch: Partial<Omit<Site, "id">>): Promise<Site | undefined> {
+    const s = this.get(id);
+    if (!s) return undefined;
+    Object.assign(s, patch);
+    for (const k of Object.keys(s) as Array<keyof Site>) if (s[k] === undefined) delete s[k];
+    await this.save();
+    return s;
+  }
+
+  async remove(id: string): Promise<Site | undefined> {
+    const s = this.get(id);
+    if (!s) return undefined;
+    this.sites = this.sites.filter((x) => x.id !== id);
+    this.sites.sort((a, b) => a.order - b.order).forEach((x, i) => (x.order = i));
+    await this.save();
+    return s;
+  }
+
+  /** Nuovo ordine dall'elenco di id. Gli id mancanti vanno in fondo, quelli sconosciuti si ignorano. */
+  async reorder(ids: string[]): Promise<void> {
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    const rest = this.list().filter((s) => !rank.has(s.id));
+    const first = ids.map((id) => this.get(id)).filter((s): s is Site => !!s);
+    [...first, ...rest].forEach((s, i) => (s.order = i));
+    await this.save();
+  }
+
+  /** Un indirizzo ha funzionato: +1 nello storico, data aggiornata, ricordato come ultimo valido. */
+  async recordSuccess(id: string, url: string, now = new Date()): Promise<void> {
+    const s = this.get(id);
+    if (!s) return;
+    const history = s.history ?? [];
+    const e = history.find((h) => h.url === url);
+    if (e) {
+      e.successes++;
+      e.lastSuccessAt = now.toISOString();
+    } else history.push({ url, successes: 1, lastSuccessAt: now.toISOString() });
+    // Tetto: si scartano per prime le voci con meno successi e più vecchie.
+    history.sort((a, b) => b.successes - a.successes || b.lastSuccessAt.localeCompare(a.lastSuccessAt));
+    s.history = history.slice(0, HISTORY_CAP);
+    s.lastGoodUrl = url;
+    s.lastResolvedAt = now.toISOString();
+    await this.save();
+  }
+
+  async clearHistory(id: string): Promise<void> {
+    const s = this.get(id);
+    if (!s) return;
+    delete s.history;
+    await this.save();
   }
 }

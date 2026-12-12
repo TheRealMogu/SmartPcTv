@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyStatic from "@fastify/static";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HOST } from "./config.js";
-import { goBack, goHome, navigate } from "./chrome.js";
+import { goBack, goHome } from "./chrome.js";
 import { SILENT, execute, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { Pointer } from "./input.js";
@@ -13,6 +13,8 @@ import { isLoopbackAddr, lanInfo } from "./network.js";
 import { makePairing } from "./pairing.js";
 import { canDo, schedule } from "./power.js";
 import { FailureLimiter, normalizeBackground } from "./settings.js";
+import { Opener, realResolverDeps } from "./opener.js";
+import type { TldStore } from "./tlds.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerBackgroundRoutes } from "./routes/background.js";
 
@@ -35,7 +37,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "auth" | "port" | "lan" | "quit">;
+export type ContextSeed = Pick<Context, "store" | "settings" | "auth" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener };
 
 /**
  * Server HTTP + WebSocket.
@@ -72,8 +74,12 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
   const phones = () => [...conns].filter((c) => c.authed && !c.loopback);
+  const opener =
+    seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") });
   const ctx: Context = {
     ...seed,
+    resolve: (site) => opener.resolve(site),
+    forget: (id) => opener.forget(id),
     broadcast: (msg, to) => {
       for (const c of conns) {
         if (!c.authed) continue;
@@ -106,6 +112,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     const origin = req.headers.origin;
     if (origin !== undefined && !origins().has(origin)) return reply.code(403).send({ ok: false, error: "origine non ammessa" });
     if (!req.url.startsWith("/api/")) return;
+    if (req.method === "GET" && req.url.startsWith("/api/icon/")) return; // le icone sono pubbliche
     const ip = req.socket.remoteAddress ?? "?";
     if (isLoopbackAddr(ip)) return;
     if (limiter.blocked(ip)) return reply.code(429).send({ ok: false, error: "troppi tentativi" });
@@ -134,8 +141,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       return reply.code(502).send({ ok: false, error: "Chrome non risponde" });
     }
   };
-  app.post("/api/nav/home", nav(goHome));
-  app.post("/api/nav/back", nav(goBack));
+  app.post("/api/nav/home", nav(async () => (opener.cancel(), goHome())));
+  app.post("/api/nav/back", nav(async () => (opener.cancel(), goBack())));
 
   // --- collegamento (solo dalla TV / da loopback: il codice non esce mai dal PC se non nel QR)
   const loopbackOnly = (req: FastifyRequest, reply: FastifyReply): boolean => {
@@ -234,6 +241,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   async function handle(conn: Conn, msg: Record<string, unknown>): Promise<void> {
     const reply = (m: Outgoing) => send(conn.ws, m);
     const cmd = parseCommand(msg);
+    if (cmd?.type === "nav") opener.cancel();
     if (cmd) {
       const run = async () => {
         try {
@@ -258,7 +266,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         if (!site) return;
         // L'indirizzo lo decide il server dall'id: il client non manda mai URL.
         try {
-          await navigate(site.url);
+          if (!(await opener.open(site))) reply({ type: "error", message: `Non trovo l'indirizzo di ${site.name}` });
         } catch (e) {
           console.error(`[open] ${site.name}: ${(e as Error).message}`);
           reply({ type: "error", message: "Non riesco ad aprire il sito" });

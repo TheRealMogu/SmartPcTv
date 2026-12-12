@@ -1,5 +1,6 @@
 import type { SiteStore } from "./sites.js";
-import type { SettingsStore, AuthStore } from "./settings.js";
+import type { SettingsStore } from "./settings.js";
+import type { DeviceStore, PairingSessions } from "./devices.js";
 import type { LanInfo } from "./network.js";
 import type { Outcome } from "./resolver.js";
 import type { Site } from "./sites.js";
@@ -11,7 +12,8 @@ export type Outgoing = Record<string, unknown> & { type: string };
 export interface Context {
   store: SiteStore;
   settings: SettingsStore;
-  auth: AuthStore;
+  devices: DeviceStore;
+  pairings: PairingSessions;
   /** Interfaccia di rete attuale (cambia se il router assegna un altro IP). */
   lan: () => LanInfo | null;
   port: number;
@@ -19,8 +21,10 @@ export interface Context {
   broadcast: (msg: Outgoing, to?: "tv" | "phones") => void;
   /** Rimanda a tutti lo stato (siti, sfondo, impostazioni, telefono collegato). */
   pushState: () => void;
-  /** Chiude i telefoni collegati (codice rigenerato). */
-  kickPhones: () => void;
+  /** Chiude i collegamenti di un dispositivo (rimosso dall'elenco). */
+  kickDevice: (id: string) => void;
+  /** Quali dispositivi hanno un collegamento aperto adesso. */
+  isOnline: (id: string) => boolean;
   /** Cartella delle icone dei siti. */
   iconDir?: string;
   /** Cerca l'indirizzo giusto di un sito a dominio dinamico ("Cerca ora"). */

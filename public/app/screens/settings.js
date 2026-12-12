@@ -28,6 +28,7 @@ export function settingsScreen() {
   if (has("sites")) rows.push(row("grid", "I miei siti", `${s.sites?.length ?? 0} siti`, "sites"));
   if (has("background")) rows.push(row("image", "Sfondo", bgName(s.background), "background"));
   rows.push(row("pad", "Trackpad", sensLabel(s.settings?.sensitivity ?? 5), "padSettings"));
+  rows.push(row("phone", "Dispositivi", `${s.pairedPhones ?? 0} ${s.pairedPhones === 1 ? "telefono" : "telefoni"}`, "devices"));
   rows.push(row("system", "Sistema", store.connected ? "Collegato" : "Non collegato", "system"));
   const el = h(
     "div",

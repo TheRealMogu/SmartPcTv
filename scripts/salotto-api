@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Chiamata all'API locale di Salotto col token di "Questo PC" (local.token, permessi 0600).
+# Uso: scripts/salotto-api METODO /percorso     es.  scripts/salotto-api POST /api/nav/home
+# Il token passa a curl da stdin, non dalla riga di comando: non compare in `ps`.
+set -euo pipefail
+PORT=${SALOTTO_PORT:-3000}
+DIR=${SALOTTO_DIR:-$HOME/.config/salotto}
+TOKEN_FILE="$DIR/local.token"
+METHOD=${1:?metodo mancante}
+URL_PATH=${2:?percorso mancante}
+[ -r "$TOKEN_FILE" ] || { echo "Salotto non è mai stato avviato (manca $TOKEN_FILE)" >&2; exit 1; }
+TOKEN=$(tr -d '[:space:]' < "$TOKEN_FILE")
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -fsS -m "${SALOTTO_TIMEOUT:-5}" -K - -X "$METHOD" "http://127.0.0.1:$PORT$URL_PATH"

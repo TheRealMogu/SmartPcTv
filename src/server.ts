@@ -10,7 +10,9 @@ import { LAUNCH_CHROME } from "./config.js";
 import { SILENT, execute, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { Pointer } from "./input.js";
-import { isLoopbackAddr, lanInfo } from "./network.js";
+import { isLoopbackAddr } from "./network.js";
+import { localPairAllowed } from "./access.js";
+import { cleanName } from "./devices.js";
 import { makePairing } from "./pairing.js";
 import { canDo, schedule } from "./power.js";
 import { FailureLimiter, normalizeBackground } from "./settings.js";
@@ -28,6 +30,8 @@ interface Conn {
   loopback: boolean;
   authed: boolean;
   ip: string;
+  deviceId?: string;
+  kind?: "phone" | "pc";
   /** Testo e tasti si eseguono uno dopo l'altro, nell'ordine in cui arrivano. */
   chain: Promise<void>;
 }
@@ -38,15 +42,16 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "auth" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ limiter?: FailureLimiter; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
  *
  * Ascolta su 127.0.0.1 e sull'IP di rete locale (mai su 0.0.0.0, per non
- * esporre le interfacce Docker o altro). Da loopback, TV e strumenti locali
- * non hanno bisogno del codice. Da ogni altro indirizzo servono il codice di
- * collegamento (5.5), l'Host giusto e, se c'è, l'Origin giusto.
+ * esporre le interfacce Docker o altro). Ogni rotta /api e ogni messaggio WebSocket
+ * richiedono il token di un dispositivo abbinato, anche da loopback; Host e Origin
+ * si controllano sempre. Il telefono ottiene il token col QR (5 minuti), il PC
+ * lo ottiene da solo con le condizioni di localPairAllowed.
  */
 export async function buildServer(seed: ContextSeed): Promise<Running> {
   const { port } = seed;
@@ -60,7 +65,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     },
   });
   const pointer = new Pointer();
-  const limiter = new FailureLimiter();
+  const limiter = seed.limiter ?? new FailureLimiter();
   const conns = new Set<Conn>();
 
   // --- indirizzi ammessi (Host / Origin), calcolati a ogni richiesta: l'IP di rete può cambiare
@@ -74,7 +79,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   const send = (ws: WebSocket, msg: Outgoing) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
-  const phones = () => [...conns].filter((c) => c.authed && !c.loopback);
+  const phones = () => [...conns].filter((c) => c.authed && c.kind === "phone");
   const opener =
     seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") });
   const ctx: Context = {
@@ -85,7 +90,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       for (const c of conns) {
         if (!c.authed) continue;
         if (to === "tv" && !c.loopback) continue;
-        if (to === "phones" && c.loopback) continue;
+        if (to === "phones" && c.kind !== "phone") continue;
         send(c.ws, msg);
       }
     },
@@ -96,33 +101,40 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         type: "state",
         sites: seed.store.views(),
         phoneConnected: phones().length > 0,
-        paired: s.paired,
+        pairedPhones: seed.devices.phones().length,
+        qrPrompt: seed.devices.qrPrompt(),
         settings: { sensitivity: s.sensitivity },
         background: s.background,
         address: l ? `${l.ip}:${port}` : null,
       });
     },
-    kickPhones: () => {
-      for (const c of phones()) c.ws.close(4401, "codice cambiato");
+    kickDevice: (id) => {
+      for (const c of conns) if (c.deviceId === id) c.ws.close(4401, "dispositivo rimosso");
     },
+    isOnline: (id) => [...conns].some((c) => c.authed && c.deviceId === id),
   };
 
   // --- controllo di accesso
+  const PUBLIC_POST = new Set(["/api/pair", "/api/pair/local"]); // hanno controlli propri
+  const globalLimiter = seed.globalLimiter ?? new FailureLimiter(40, 60_000);
   app.addHook("onRequest", async (req, reply) => {
     if (!hosts().has(req.headers.host ?? "")) return reply.code(421).send("Host non ammesso");
     const origin = req.headers.origin;
     if (origin !== undefined && !origins().has(origin)) return reply.code(403).send({ ok: false, error: "origine non ammessa" });
-    if (!req.url.startsWith("/api/")) return;
-    if (req.method === "GET" && req.url.startsWith("/api/icon/")) return; // le icone sono pubbliche
+    const path = req.url.split("?")[0]!;
+    if (!path.startsWith("/api/")) return;
+    if (req.method === "POST" && PUBLIC_POST.has(path)) return;
     const ip = req.socket.remoteAddress ?? "?";
-    if (isLoopbackAddr(ip)) return;
     if (limiter.blocked(ip)) return reply.code(429).send({ ok: false, error: "troppi tentativi" });
     const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "");
-    if (!m || !seed.auth.verify(m[1])) {
+    const dev = m ? seed.devices.verify(m[1]) : null;
+    if (!dev) {
       limiter.fail(ip);
-      return reply.code(401).send({ ok: false, error: "codice mancante o errato" });
+      return reply.code(401).send({ ok: false, error: "non autorizzato" });
     }
     limiter.ok(ip);
+    (req as FastifyRequest & { device?: { id: string; kind: string } }).device = { id: dev.id, kind: dev.kind };
+    void seed.devices.touch(dev.id).catch(() => {});
   });
 
   // --- file statici
@@ -130,6 +142,9 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   await app.register(fastifyStatic, { root: PUBLIC_DIR, prefix: "/", index: false, ...noCache });
   await app.register(fastifyStatic, { root: FONTS_DIR, prefix: "/fonts/", decorateReply: false, maxAge: "30d", immutable: true });
   app.get("/", (_req, reply) => reply.sendFile("app/index.html"));
+  // Impostazioni complete sul PC: stessa app del telefono, a http://127.0.0.1:<porta>/app
+  app.get("/app", (_req, reply) => reply.sendFile("app/index.html"));
+  app.get("/app/", (_req, reply) => reply.sendFile("app/index.html"));
   app.get("/tv", (_req, reply) => reply.sendFile("tv/index.html"));
 
   // --- navigazione (anche per script locali e scorciatoia GNOME)
@@ -154,20 +169,60 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     })(req, reply);
   });
 
-  // --- collegamento (solo dalla TV / da loopback: il codice non esce mai dal PC se non nel QR)
+  // --- collegamento
   const loopbackOnly = (req: FastifyRequest, reply: FastifyReply): boolean => {
     if (isLoopbackAddr(req.socket.remoteAddress)) return true;
-    void reply.code(403).send({ ok: false, error: "solo dalla TV" });
+    void reply.code(403).send({ ok: false, error: "solo dal PC" });
     return false;
   };
-  app.get("/api/pairing", async (req, reply) => {
-    if (!loopbackOnly(req, reply)) return;
-    return makePairing(seed.lan()?.ip ?? null, port, seed.auth.current());
+
+  /** Abbinamento di un telefono: codice del QR (5 minuti, una volta sola) in cambio del token del dispositivo. */
+  app.post("/api/pair", async (req, reply) => {
+    const ip = req.socket.remoteAddress ?? "?";
+    if (limiter.blocked(ip) || globalLimiter.blocked("*")) return reply.code(429).send({ ok: false, error: "troppi tentativi, riprova tra un minuto" });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (!seed.pairings.consume(body.code)) {
+      limiter.fail(ip);
+      globalLimiter.fail("*");
+      return reply.code(401).send({ ok: false, error: "codice errato o scaduto" });
+    }
+    limiter.ok(ip);
+    const { device, token } = await seed.devices.addPhone(cleanName(body.name, "Telefono"));
+    ctx.broadcast({ type: "paired", name: device.name }, "tv");
+    ctx.pushState();
+    return { ok: true, token, id: device.id, name: device.name };
   });
-  app.post("/api/token/regenerate", async () => {
-    await seed.auth.regenerate();
-    ctx.kickPhones();
-    ctx.broadcast({ type: "pairing-changed" }, "tv");
+
+  /** "Questo PC": token automatico, solo se localPairAllowed (loopback, Host, Origin). */
+  app.post("/api/pair/local", async (req, reply) => {
+    const facts = {
+      remoteAddress: req.socket.remoteAddress,
+      host: req.headers.host,
+      origin: req.headers.origin,
+      fetchSite: typeof req.headers["sec-fetch-site"] === "string" ? req.headers["sec-fetch-site"] : undefined,
+    };
+    if (!localPairAllowed(facts, port)) return reply.code(403).send({ ok: false, error: "scansiona il QR" });
+    return { ok: true, token: seed.devices.pcTokenValue() };
+  });
+
+  /** Nuovo QR (valido 5 minuti) per abbinare un telefono. */
+  app.post("/api/pairing", async () => {
+    const { code, expiresAt } = seed.pairings.create();
+    return makePairing(seed.lan()?.ip ?? null, port, code, expiresAt);
+  });
+  // La TV chiude il QR: non riappare da solo finché i telefoni abbinati non cambiano.
+  app.post("/api/pairing/dismiss", async () => {
+    await seed.devices.dismissQr();
+    ctx.pushState();
+    return { ok: true };
+  });
+
+  app.get("/api/devices", async () => seed.devices.views(ctx.isOnline));
+  app.delete<{ Params: { id: string } }>("/api/devices/:id", async (req, reply) => {
+    const id = req.params.id;
+    if (!(await seed.devices.remove(id))) return reply.code(404).send({ ok: false, error: "Dispositivo non trovato" });
+    ctx.kickDevice(id);
+    ctx.pushState();
     return { ok: true };
   });
 
@@ -212,14 +267,14 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     const ip = req.socket.remoteAddress ?? "?";
     const conn: Conn = { ws, loopback: isLoopbackAddr(ip), authed: false, ip, chain: Promise.resolve() };
     conns.add(conn);
-    const authenticate = () => {
+    const authenticate = (d: { id: string; kind: "phone" | "pc" }) => {
       conn.authed = true;
-      if (!conn.loopback && !seed.settings.get().paired) void seed.settings.update({ paired: true });
+      conn.deviceId = d.id;
+      conn.kind = d.kind;
+      void seed.devices.touch(d.id).catch(() => {});
       ctx.pushState();
     };
-    let authTimer: NodeJS.Timeout | undefined;
-    if (conn.loopback) authenticate();
-    else authTimer = setTimeout(() => ws.close(4401, "nessun codice"), 4000);
+    const authTimer: NodeJS.Timeout = setTimeout(() => ws.close(4401, "nessun codice"), 4000);
 
     ws.on("close", () => {
       clearTimeout(authTimer);
@@ -234,10 +289,11 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         return;
       }
       if (!conn.authed) {
-        if (msg.type === "auth" && !limiter.blocked(ip) && seed.auth.verify(msg.token)) {
+        const dev = msg.type === "auth" && !limiter.blocked(ip) ? seed.devices.verify(msg.token) : null;
+        if (dev) {
           clearTimeout(authTimer);
           limiter.ok(ip);
-          authenticate();
+          authenticate(dev);
         } else {
           limiter.fail(ip);
           send(ws, { type: "auth-failed" });

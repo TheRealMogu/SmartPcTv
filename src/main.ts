@@ -1,8 +1,10 @@
-import { PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
-import { unlinkSync } from "node:fs";
+import { CONFIG_DIR, PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
+import { readFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { LOCK_FILE, acquireLock } from "./instance.js";
 import { SiteStore } from "./sites.js";
-import { SettingsStore, AuthStore } from "./settings.js";
+import { SettingsStore } from "./settings.js";
+import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
 import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
@@ -13,7 +15,14 @@ import { startOverlay } from "./overlay.js";
 const lock = await acquireLock();
 if (!lock.ok) {
   console.log(`[salotto] già in esecuzione (pid ${lock.pid}): lo porto in primo piano`);
-  await fetch(`http://127.0.0.1:${PORT}/api/focus`, { method: "POST", signal: AbortSignal.timeout(5000) }).catch(() => {});
+  // Anche dal PC serve il token ("Questo PC", in local.token, permessi 0600).
+  let token = "";
+  try {
+    token = readFileSync(join(CONFIG_DIR, "local.token"), "utf8").trim();
+  } catch {
+    /* mai avviato: niente da portare in primo piano */
+  }
+  await fetch(`http://127.0.0.1:${PORT}/api/focus`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) }).catch(() => {});
   process.exit(0);
 }
 process.on("exit", () => {
@@ -30,8 +39,11 @@ const settings = new SettingsStore();
 await settings.load();
 const tlds = new TldStore();
 void tlds.init().then(() => console.log(`[tlds] ${tlds.all().length} estensioni`));
-const auth = new AuthStore();
-await auth.load();
+// Versione precedente: un solo codice per tutti. Se un telefono era già collegato diventa un dispositivo abbinato.
+const legacyCode = await takeLegacyAuth();
+const devices = new DeviceStore();
+await devices.load({ code: legacyCode, wasPaired: settings.legacyPaired() });
+const pairings = new PairingSessions();
 console.log(`[sites] ${store.list().length} siti da ${SITES_FILE}`);
 
 let stopWatch = () => {};
@@ -50,7 +62,7 @@ const quit = async () => {
   process.exit(0);
 };
 
-running = await buildServer({ store, settings, auth, tlds, port: PORT, lan: lanInfo, quit });
+running = await buildServer({ store, settings, devices, pairings, tlds, port: PORT, lan: lanInfo, quit });
 console.log(`[server] http://127.0.0.1:${PORT}/tv`);
 
 if (LAUNCH_CHROME) {

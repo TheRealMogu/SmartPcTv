@@ -37,6 +37,7 @@ const ICONS = {
   pad: [{ tag: "rect", x: 3, y: 5, width: 18, height: 14, rx: 3 }, "M9 15h6"],
   system: [{ tag: "rect", x: 2, y: 3, width: 20, height: 14, rx: 2 }, "M8 21h8M12 17v4"],
   chev: ["M9 5l7 7-7 7"],
+  phone: [{ tag: "rect", x: 7, y: 2, width: 10, height: 20, rx: 2 }, "M11 18h2"],
   grip: ["M4 7h16M4 12h16M4 17h16"],
   minus: [{ tag: "circle", cx: 12, cy: 12, r: 9 }, "M8 12h8"],
   plus: ["M12 5v14M5 12h14"],

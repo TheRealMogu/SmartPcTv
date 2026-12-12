@@ -29,10 +29,10 @@ Gli adblocker li installi tu, una volta, nel Chrome dedicato (si apre da Salotto
 ## Uso
 
 - **Avvio**: icona Salotto nel menu, oppure `npm run launch`, oppure `npm start` per vedere i messaggi nel terminale. Chrome si apre a schermo intero sulla home. Un secondo avvio non apre nulla di nuovo: porta in primo piano la home.
-- **Collegare l'iPhone**: sulla TV compare da sola una finestra con un QR (o tocca l'ingranaggio in alto a destra). Inquadralo con la fotocamera, apri il link e scegli *Condividi → Aggiungi a Home*: da quel momento usi l'icona Salotto. Se il QR non va, scrivi l'indirizzo mostrato in Safari e inserisci il codice di 20 caratteri.
+- **Collegare l'iPhone**: al primo avvio la TV mostra da sola una finestra con un QR (valido 5 minuti). Inquadralo con la fotocamera, apri il link e scegli *Condividi → Aggiungi a Home*: da quel momento usi l'icona Salotto, che si ricollega da sola. Se il QR non va, scrivi l'indirizzo mostrato in Safari e inserisci il codice di 16 caratteri. Con un telefono già abbinato il QR non compare più da solo (la TV mostra solo "Telefono non collegato" se è spento). Un altro telefono si abbina da *Impostazioni → Dispositivi → Abbina un altro telefono*.
 - **Trackpad**: un dito muove il cursore, tocco = clic, due dita scorrono, tocco con due dita = clic destro, doppio tocco = doppio clic, doppio tocco e trascina = trascinamento. In basso: Indietro, Home, Tastiera, Vol−, Vol+. La sensibilità si regola in *Impostazioni → Trackpad*.
 - **Tastiera**: scrivi nel campo del telefono, il testo compare subito nella pagina; *Invia* preme Invio.
-- **Siti** (*Impostazioni → I miei siti*): aggiungi, rinomina, cambia indirizzo, trascina per riordinare, rimuovi. La home sulla TV si aggiorna subito. Le stesse schermate si aprono anche dal PC su `http://127.0.0.1:3000/` (da questo computer non serve il codice).
+- **Siti** (*Impostazioni → I miei siti*): aggiungi, rinomina, cambia indirizzo, trascina per riordinare, rimuovi. La home sulla TV si aggiorna subito. Le stesse schermate si aprono anche dal PC su `http://127.0.0.1:3000/app` (da questo computer l'abbinamento è automatico).
 - **Siti che cambiano dominio**: nel sito attiva *Dominio dinamico* e scrivi la **firma** (parole che compaiono nella pagina vera). Al clic Salotto verifica l'ultimo indirizzo, poi lo storico, gli indirizzi di riserva, le pagine di riferimento e infine prova tutte le estensioni dell'elenco IANA (DNS, poi connessione sulla porta 443, poi pagina e firma). Non apre mai un indirizzo se la firma non combacia. Indietro o Home dal telefono annullano la ricerca. In *Modifica sito → Indirizzi* vedi lo storico e puoi premere *Cerca ora*.
 - **Sfondo** (*Impostazioni → Sfondo*): tinte, oppure una foto dell'iPhone (ridimensionata e ricodificata sul telefono, senza posizione né altri metadati), con sfocatura e oscuramento. L'oscuramento non scende sotto il minimo che garantisce il contrasto 4.5:1 con il testo. L'anteprima si vede in tempo reale sulla TV.
 - **Alimentazione**: dall'icona sulla TV (accanto all'ingranaggio) o da *Impostazioni → Sistema*. *Esci da Salotto* chiude solo l'applicazione (server e Chrome dedicato), il PC resta acceso. *Sospendi* e *Spegni il PC* chiedono conferma e usano `systemctl`.
@@ -40,9 +40,11 @@ Gli adblocker li installi tu, una volta, nel Chrome dedicato (si apre da Salotto
 
 ## Sicurezza
 
-Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (mai su `0.0.0.0`). Dal PC (loopback) non serve il codice; da qualunque altro indirizzo ogni richiesta e ogni WebSocket richiedono il **codice di collegamento** (20 caratteri), insieme ai controlli su `Host` e `Origin`. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto. Il codice sta in `~/.config/salotto/auth.json` (permessi 0600) ed è nel QR dopo il `#`, quindi non viaggia nelle richieste.
+Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (mai su `0.0.0.0`). **Ogni richiesta e ogni WebSocket richiedono il token di un dispositivo abbinato**, anche dal PC, insieme ai controlli su `Host` e `Origin`. Ogni dispositivo ha il suo token: sul server resta solo l'impronta (`~/.config/salotto/devices.json`, permessi 0600). Il telefono lo ottiene col QR (codice valido 5 minuti e una volta sola, messo nel QR dopo il `#`, quindi non viaggia nelle richieste). Il PC ottiene da solo il token di "Questo PC" solo se la richiesta arriva da loopback con Host `127.0.0.1:<porta>`/`localhost:<porta>` e senza Origin estranea; pagine web esterne, DNS rebinding e indirizzi di rete locale non lo ricevono. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto.
 
-**Rigenerare il codice**: *Impostazioni → Sistema → Rigenerare il codice* (i telefoni collegati vengono scollegati e sulla TV ricompare il QR). Oppure cancella `~/.config/salotto/auth.json` e riavvia Salotto.
+**Togliere un telefono**: *Impostazioni → Dispositivi → Rimuovi*. **Ripartire da zero**: cancella `~/.config/salotto/devices.json` e `local.token` e riavvia Salotto (sulla TV ricompare il QR).
+
+Gli script locali (`npm run home`, `npm run back`, `npm run send`, scorciatoia Ctrl+Alt+H) usano il token di "Questo PC" in `~/.config/salotto/local.token`.
 
 La connessione è HTTP in rete locale (niente HTTPS): va bene su una rete di casa fidata. Per lo stesso motivo il blocco dello schermo del telefono con Wake Lock può non essere disponibile: l'app prova comunque a tenere lo schermo acceso con un ripiego.
 
@@ -69,7 +71,7 @@ Tutto in `~/.config/salotto/`:
 
 - `sites.json`: i siti (con storico degli indirizzi per quelli dinamici), scrittura atomica.
 - `settings.json`: sensibilità e sfondo. `background.jpg`: foto di sfondo.
-- `auth.json`: codice di collegamento. `icons/`: icone dei siti. `tlds.txt`: elenco IANA (aggiornato ogni 30 giorni).
+- `devices.json` e `local.token`: dispositivi abbinati (solo impronte) e token di Questo PC. `icons/`: icone dei siti. `tlds.txt`: elenco IANA (aggiornato ogni 30 giorni).
 - `chrome-profile/`: profilo Chrome dedicato.
 
 Chrome parte sempre con `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non con quella del portachiavi GNOME, così i login restano validi qualunque sia lo stato del portachiavi. Contro: cifratura debole, non salvare nel profilo dedicato password che non vuoi esporre ad altri programmi del tuo utente.

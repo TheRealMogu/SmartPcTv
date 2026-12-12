@@ -1,3 +1,5 @@
+import { authFetch, blobUrl, clearToken, ensureLocalToken, getToken } from "/shared/session.js";
+
 const $ = (id) => document.getElementById(id);
 const grid = $("grid");
 const scroller = $("scroller");
@@ -45,8 +47,10 @@ function makeTile(site) {
   if (site.iconUrl) {
     const img = document.createElement("img");
     img.alt = "";
-    img.src = site.iconUrl;
-    img.onerror = () => { img.remove(); art.textContent = site.monogram; art.style.background = site.color; };
+    const fallback = () => { img.remove(); art.textContent = site.monogram; art.style.background = site.color; };
+    img.onerror = fallback;
+    // Le icone stanno dietro al token: si scaricano con l'intestazione e si mostrano come immagine locale.
+    blobUrl(site.iconUrl).then((u) => { img.src = u; }, fallback);
     art.append(img);
   } else {
     art.textContent = site.monogram;
@@ -85,9 +89,10 @@ function render(sites) {
   setFocus(again >= 0 ? again : 0, false);
 }
 
-function setPhone(on) {
+// Indicatore discreto: non è mai un popup. "non collegato" = abbinato ma ora spento o fuori rete.
+function setPhone(on, paired) {
   $("phone-dot").classList.toggle("on", on);
-  $("phone-text").textContent = on ? "iPhone collegato" : "Nessun telefono collegato";
+  $("phone-text").textContent = on ? "Telefono collegato" : paired > 0 ? "Telefono non collegato" : "Nessun telefono abbinato";
 }
 
 let toastTimer;
@@ -101,24 +106,38 @@ function toast(text, ms = 4000) {
 
 // --- WebSocket con riconnessione ---
 let retry = 500;
-function connect() {
+let authFails = 0;
+async function connect() {
+  // Sul PC il server dà il token a "Questo PC" da solo (solo se la richiesta è locale e legittima).
+  if (!getToken() && !(await ensureLocalToken())) {
+    toast("Non riesco ad abbinare questo PC", 8000);
+    setTimeout(connect, 3000);
+    return;
+  }
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { retry = 500; };
+  ws.onopen = () => {
+    retry = 500;
+    ws.send(JSON.stringify({ type: "auth", token: getToken() }));
+  };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") {
+      authFails = 0;
       render(msg.sites);
-      setPhone(msg.phoneConnected);
-      // Primo avvio: finché nessun telefono si è collegato, la TV mostra il QR da sola.
-      if (!msg.paired && !autoShown) {
-        autoShown = true;
+      setPhone(msg.phoneConnected, msg.pairedPhones);
+      // Il QR compare da solo SOLO se nessun telefono è abbinato (e non l'hai già chiuso).
+      // Con un telefono abbinato non compare mai da solo, nemmeno se è spento.
+      lastQrPrompt = msg.qrPrompt;
+      if (msg.qrPrompt && modalKind === null && !autoOpened) {
+        autoOpened = true;
         openPairing();
-      } else if (msg.phoneConnected && !wasConnected && modalKind === "pairing") {
-        closeModal();
-        toast("iPhone collegato");
       }
-      wasConnected = msg.phoneConnected;
+      if (!msg.qrPrompt) autoOpened = false;
       if (!previewing) applyBackground(msg.background);
+    } else if (msg.type === "paired") {
+      lastQrPrompt = false; // abbinato: non c'è nulla da "ricordare"
+      if (modalKind === "pairing") closeModal();
+      toast(`${msg.name || "Telefono"} abbinato`);
     } else if (msg.type === "bg-preview") {
       previewing = true;
       applyBackground(msg.background);
@@ -126,10 +145,7 @@ function connect() {
       previewing = false;
       applyBackground(lastBg);
     } else if (msg.type === "pairing-changed") {
-      if (modalKind === "pairing" || !autoShown) {
-        autoShown = true;
-        openPairing();
-      }
+      if (modalKind === "pairing") openPairing();
     } else if (msg.type === "notice") {
       toast(msg.message);
     } else if (msg.type === "error") {
@@ -137,7 +153,10 @@ function connect() {
       toast(msg.detail ? `${msg.message}. ${msg.detail}` : msg.message, msg.detail ? 9000 : 4000);
     }
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
+    if (ev.code === 4401 && authFails++ < 3) {
+      clearToken(); // il token non vale più: se ne chiede uno nuovo al server
+    }
     setTimeout(connect, retry);
     retry = Math.min(retry * 2, 8000);
   };
@@ -148,8 +167,7 @@ connect();
 // --- Finestre: collegamento telefono, alimentazione, conferme ---
 const modal = $("modal");
 let modalKind = null;
-let autoShown = false;
-let wasConnected = false;
+let autoOpened = false;
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -158,11 +176,17 @@ const el = (tag, cls, text) => {
   return e;
 };
 
+let pairTimer = 0;
 function closeModal() {
+  const wasPairing = modalKind === "pairing";
+  clearInterval(pairTimer);
   modal.hidden = true;
   modal.replaceChildren();
   modalKind = null;
+  // Chiuso a mano: il QR non riappare da solo finché i telefoni abbinati non cambiano.
+  if (wasPairing && lastQrPrompt) authFetch("/api/pairing/dismiss", { method: "POST" }).catch(() => {});
 }
+let lastQrPrompt = false;
 
 function showModal(kind, panel, focusEl) {
   modalKind = kind;
@@ -181,9 +205,11 @@ addEventListener("keydown", (e) => {
 async function openPairing() {
   let p;
   try {
-    p = await (await fetch("/api/pairing")).json();
+    const r = await authFetch("/api/pairing", { method: "POST" });
+    if (!r.ok) throw new Error(String(r.status));
+    p = await r.json();
   } catch {
-    toast("Non riesco a leggere il codice di collegamento");
+    toast("Non riesco a creare il QR di collegamento");
     return;
   }
   const panel = el("div", "panel");
@@ -217,6 +243,8 @@ async function openPairing() {
     a.append(el("div", "sub", "Oppure scrivi nel browser"), el("div", "addr", p.address), el("div", "sub", "e inserisci il codice"), el("div", "code", p.code));
     steps.append(a);
   }
+  const left = el("div", "sub");
+  steps.append(left);
   row.append(qr, steps);
   const actions = el("div", "actions");
   const close = el("button", "btn primary", "Chiudi");
@@ -225,6 +253,27 @@ async function openPairing() {
   actions.append(close);
   panel.append(row, actions);
   showModal("pairing", panel, close);
+  // Vale 5 minuti: allo scadere il QR si sostituisce con "Nuovo QR".
+  clearInterval(pairTimer);
+  const tickLeft = () => {
+    const ms = p.expiresAt - Date.now();
+    if (ms <= 0) {
+      clearInterval(pairTimer);
+      qr.replaceChildren(el("div", "expired", "QR scaduto"));
+      qr.classList.add("empty");
+      left.textContent = "";
+      const again = el("button", "btn primary", "Nuovo QR");
+      again.type = "button";
+      again.addEventListener("click", () => openPairing());
+      actions.prepend(again);
+      again.focus();
+      return;
+    }
+    const s = Math.ceil(ms / 1000);
+    left.textContent = `Valido ancora ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  tickLeft();
+  pairTimer = setInterval(tickLeft, 1000);
 }
 
 function confirmPower(action) {
@@ -275,7 +324,7 @@ function openPower() {
   showModal("power", panel, menu.firstChild);
 }
 
-$("btn-settings").addEventListener("click", openPairing);
+$("btn-settings").addEventListener("click", () => openPairing());
 $("btn-power").addEventListener("click", openPower);
 
 
@@ -291,7 +340,8 @@ function applyBackground(bg) {
     const url = `/api/background/photo?v=${bg.photoVersion}`;
     if (img.dataset.url !== url) {
       img.dataset.url = url;
-      img.style.backgroundImage = `url("${url}")`;
+      // La foto sta dietro al token: si scarica con l'intestazione.
+      blobUrl(url).then((u) => { if (img.dataset.url === url) img.style.backgroundImage = `url("${u}")`; }, () => {});
     }
     img.style.display = "block";
     img.style.filter = `blur(${bg.blur}px)`;

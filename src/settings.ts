@@ -1,14 +1,7 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
-
-async function atomicWrite(file: string, data: string, mode = 0o644): Promise<void> {
-  await mkdir(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, data, { encoding: "utf8", mode });
-  await rename(tmp, file);
-}
+import { atomicWrite } from "./fsutil.js";
 
 async function readJson(file: string): Promise<unknown | null> {
   try {
@@ -39,8 +32,6 @@ export interface Background {
 export interface Settings {
   /** 1-10 */
   sensitivity: number;
-  /** Il primo telefono si è già collegato: la TV non mostra più il QR da sola. */
-  paired: boolean;
   background: Background;
 }
 
@@ -48,7 +39,6 @@ export const SOLID_TINTS = ["#0B0B0D", "#14161B", "#101A2B", "#1A1226", "#0F1F1A
 
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 5,
-  paired: false,
   background: { kind: "solid", color: "#0B0B0D", blur: 12, dim: 45, minDim: 0, tooBright: false, photoVersion: 0 },
 };
 
@@ -77,12 +67,19 @@ export class SettingsStore {
   private data: Settings = structuredClone(DEFAULT_SETTINGS);
   constructor(private readonly file: string = join(CONFIG_DIR, "settings.json")) {}
 
+  private legacyPaired_ = false;
+
+  /** Versione precedente: "un telefono si era già collegato" (serve solo alla migrazione dei dispositivi). */
+  legacyPaired(): boolean {
+    return this.legacyPaired_;
+  }
+
   async load(): Promise<void> {
     const raw = (await readJson(this.file)) as Record<string, unknown> | null;
     if (!raw || typeof raw !== "object") return;
+    this.legacyPaired_ = raw.paired === true;
     this.data = {
       sensitivity: clamp(raw.sensitivity, 1, 10, DEFAULT_SETTINGS.sensitivity),
-      paired: raw.paired === true,
       background: normalizeBackground(raw.background),
     };
   }
@@ -91,67 +88,13 @@ export class SettingsStore {
     return structuredClone(this.data);
   }
 
-  async update(patch: { sensitivity?: unknown; paired?: unknown; background?: unknown }): Promise<Settings> {
+  async update(patch: { sensitivity?: unknown; background?: unknown }): Promise<Settings> {
     const next = this.get();
     if (patch.sensitivity !== undefined) next.sensitivity = clamp(patch.sensitivity, 1, 10, next.sensitivity);
-    if (patch.paired === true) next.paired = true;
     if (patch.background !== undefined) next.background = normalizeBackground(patch.background, next.background);
     this.data = next;
-    await atomicWrite(this.file, JSON.stringify(next, null, 2) + "\n");
+    await atomicWrite(this.file, JSON.stringify(next, null, 2) + "\n", 0o600);
     return this.get();
-  }
-}
-
-// ---------------------------------------------------------------------- token
-
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // senza 0 O 1 I: si legge e si digita senza errori
-const CODE_LEN = 20;
-
-export function newCode(): string {
-  const bytes = randomBytes(CODE_LEN);
-  let out = "";
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length]; // 256 % 32 == 0: nessun bias
-  return out;
-}
-
-export function normalizeCode(s: string): string {
-  return s.toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
-
-/** "ABCD-EFGH-…" per mostrarlo e digitarlo. */
-export function prettyCode(code: string): string {
-  return code.match(/.{1,4}/g)!.join("-");
-}
-
-const digest = (s: string) => createHash("sha256").update(s).digest();
-
-export class AuthStore {
-  private code = "";
-  constructor(private readonly file: string = join(CONFIG_DIR, "auth.json")) {}
-
-  async load(): Promise<void> {
-    const raw = (await readJson(this.file)) as { code?: unknown } | null;
-    if (raw && typeof raw.code === "string" && normalizeCode(raw.code).length === CODE_LEN) {
-      this.code = normalizeCode(raw.code);
-      return;
-    }
-    await this.regenerate();
-  }
-
-  /** Nuovo codice: i telefoni collegati con il vecchio smettono di funzionare. */
-  async regenerate(): Promise<string> {
-    this.code = newCode();
-    await atomicWrite(this.file, JSON.stringify({ code: this.code }) + "\n", 0o600);
-    return this.code;
-  }
-
-  current(): string {
-    return this.code;
-  }
-
-  verify(candidate: unknown): boolean {
-    if (typeof candidate !== "string" || candidate.length > 64) return false;
-    return timingSafeEqual(digest(normalizeCode(candidate)), digest(this.code));
   }
 }
 

@@ -1,6 +1,9 @@
 // Prova da terminale dei comandi di input, senza telefono.
 //   npm run send -- move 100 0
 // Vedi USO qui sotto.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import WebSocket from "ws";
 
 const USO = `uso: npm run send -- <comando> [argomenti]
@@ -30,6 +33,10 @@ await new Promise<void>((res, rej) => {
   ws.once("open", () => res());
   ws.once("error", rej);
 });
+// Token di "Questo PC" (permessi 0600): lo stesso che usano TV e impostazioni sul PC.
+const token = readFileSync(join(process.env.SALOTTO_DIR ?? join(homedir(), ".config", "salotto"), "local.token"), "utf8").trim();
+ws.send(JSON.stringify({ type: "auth", token }));
+await sleep(200);
 
 const results: unknown[] = [];
 ws.on("message", (d) => {

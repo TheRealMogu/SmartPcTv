@@ -1,11 +1,12 @@
-// Collegamento al mini PC: codice, API, WebSocket con riconnessione.
+// Collegamento al mini PC: token del dispositivo, API, WebSocket con riconnessione.
+import { authFetch, clearToken, ensureLocalToken, getToken, isLocalHost, pairWithCode, setToken } from "../../shared/session.js";
 
-const KEY = "salotto.token";
-export const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname);
+export { clearToken, setToken, pairWithCode, ensureLocalToken, getToken };
+export const isLocal = isLocalHost;
 const $ = (id) => document.getElementById(id);
 
 export const store = {
-  token: localStorage.getItem(KEY),
+  token: getToken(),
   connected: false,
   everConnected: false,
   state: null, // ultimo messaggio "state" dal server
@@ -17,25 +18,35 @@ export const on = (name, fn) => {
   return () => bus.removeEventListener(name, fn);
 };
 
-const normalize = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
-export function setToken(t) {
-  store.token = normalize(t);
-  localStorage.setItem(KEY, store.token);
-}
-export function clearToken() {
-  store.token = null;
-  localStorage.removeItem(KEY);
-}
-
-/** Il QR porta "/#t=CODICE": si salva e si tiene l'indirizzo com'è (serve per "Aggiungi a Home"). */
-export function readTokenFromHash() {
-  const m = /[#&]t=([A-Za-z0-9-]+)/.exec(location.hash);
-  if (m) {
-    setToken(m[1]);
-    return true;
+/**
+ * L'indirizzo del QR porta "#p=CODICE" (codice di abbinamento, valido 5 minuti, una sola volta):
+ * si scambia col token del dispositivo. Il frammento non viaggia mai nelle richieste.
+ * Lanciata dall'icona sulla Home ("#d=TOKEN", messo qui sotto dopo l'abbinamento in Safari) l'app
+ * riceve il token senza un secondo QR.
+ */
+export async function readPairingFromHash() {
+  const p = /[#&]p=([A-Za-z0-9-]+)/.exec(location.hash)?.[1];
+  const d = /[#&]d=([A-Za-z0-9_-]+)/.exec(location.hash)?.[1];
+  if (p) {
+    try {
+      const r = await pairWithCode(p);
+      store.token = getToken();
+      // Safari: il token resta nell'indirizzo, così "Aggiungi a Home" porta con sé il collegamento.
+      history.replaceState(null, "", standalone() ? location.pathname : `${location.pathname}#d=${r.token}`);
+      return { ok: true };
+    } catch (e) {
+      history.replaceState(null, "", location.pathname);
+      return { ok: false, error: e.status === 429 ? "Troppi tentativi: riprova tra un minuto." : "Il QR è scaduto o già usato: ne serve uno nuovo (sulla TV, tasto QR)." };
+    }
   }
-  return false;
+  if (d && standalone() && !getToken()) {
+    setToken(d);
+    store.token = d;
+    history.replaceState(null, "", location.pathname);
+    return { ok: true };
+  }
+  if (d && standalone()) history.replaceState(null, "", location.pathname);
+  return { ok: false, error: "" };
 }
 
 export const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -43,17 +54,19 @@ export const standalone = () => matchMedia("(display-mode: standalone)").matches
 // ------------------------------------------------------------------- API
 
 export async function api(path, { method = "GET", json, body, headers = {}, raw = false } = {}) {
-  const h = { Authorization: `Bearer ${store.token ?? ""}`, ...headers };
+  const h = { ...headers };
   let payload = body;
   if (json !== undefined) {
     h["Content-Type"] = "application/json";
     payload = JSON.stringify(json);
   }
-  const res = await fetch(path, { method, headers: h, body: payload });
+  const res = await authFetch(path, { method, headers: h, body: payload });
+  store.token = getToken();
   if (res.status === 401) {
     clearToken();
+    store.token = null;
     emit("auth-failed");
-    throw new Error("codice non valido");
+    throw new Error("dispositivo non abbinato");
   }
   if (raw) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -88,14 +101,13 @@ function setConnected(v) {
 
 export function connect() {
   wanted = true;
-  if (!store.token && !isLocal) return;
+  if (!getToken()) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   clearTimeout(retryTimer);
   const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws = sock;
   sock.onopen = () => {
-    // Dal PC (loopback) il server non chiede il codice.
-    if (!isLocal) sock.send(JSON.stringify({ type: "auth", token: store.token }));
+    sock.send(JSON.stringify({ type: "auth", token: getToken() }));
   };
   sock.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
@@ -105,9 +117,7 @@ export function connect() {
       setConnected(true);
       emit("state", msg);
     } else if (msg.type === "auth-failed") {
-      clearToken();
-      wanted = false;
-      emit("auth-failed");
+      lost();
     } else if (msg.type === "pong") {
       clearTimeout(pongTimer);
     } else {
@@ -119,11 +129,9 @@ export function connect() {
     clearInterval(pingTimer);
     setConnected(false);
     if (ev.code === 4401) {
-      // Codice non valido o rigenerato: bisogna collegarsi di nuovo.
-      clearToken();
-      wanted = false;
+      // Il server ci ha rifiutato (dispositivo rimosso): bisogna abbinarsi di nuovo.
       $("strip").hidden = true;
-      emit("auth-failed");
+      lost();
       return;
     }
     if (wanted) {
@@ -140,6 +148,19 @@ export function connect() {
     clearTimeout(pongTimer);
     pongTimer = setTimeout(() => ws && ws.close(), 5000);
   }, 15000);
+}
+
+/** Il token non vale più. Sul PC se ne chiede uno nuovo da solo; sul telefono serve un QR nuovo. */
+async function lost() {
+  wanted = false;
+  clearToken();
+  store.token = null;
+  if (isLocalHost && (await ensureLocalToken(true))) {
+    store.token = getToken();
+    connect();
+    return;
+  }
+  emit("auth-failed");
 }
 
 export function disconnect() {

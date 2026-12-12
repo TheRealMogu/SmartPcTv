@@ -1,4 +1,4 @@
-import { connect, isLocal, on, readTokenFromHash, store, standalone } from "./net.js";
+import { connect, ensureLocalToken, getToken, isLocal, on, readPairingFromHash, store } from "./net.js";
 import { toast } from "./dom.js";
 import { register, reset } from "./router.js";
 import { setupKeepAwake } from "./wake.js";
@@ -11,6 +11,7 @@ import { pairScreen } from "../screens/pair.js";
 import { sitesScreen } from "../screens/sites.js";
 import { backgroundScreen } from "../screens/background.js";
 import { siteFormScreen } from "../screens/siteForm.js";
+import { devicesScreen } from "../screens/devices.js";
 
 register("trackpad", trackpadScreen);
 register("keyboard", keyboardScreen);
@@ -21,19 +22,20 @@ register("pair", pairScreen);
 register("sites", sitesScreen);
 register("siteForm", siteFormScreen);
 register("background", backgroundScreen);
-
-// Il QR porta il codice nel frammento dell'indirizzo.
-
-const fromQr = readTokenFromHash();
-if (fromQr && standalone()) history.replaceState(null, "", location.pathname);
+register("devices", devicesScreen);
 
 on("error", (m) => toast(m.detail ? `${m.message}. ${m.detail}` : m.message, m.detail ? 7000 : 2200));
-on("auth-failed", () => reset("pair", { error: store.everConnected ? "Il codice è cambiato: inquadra di nuovo il QR sulla TV." : "" }));
+on("auth-failed", () => reset("pair", { error: store.everConnected || store.hadToken ? "Questo telefono non è più abbinato: inquadra di nuovo il QR sulla TV." : "" }));
 
-if (store.token || isLocal) {
+store.hadToken = !!getToken();
+const fromQr = await readPairingFromHash();
+if (isLocal) await ensureLocalToken();
+store.token = getToken();
+
+if (store.token) {
   reset("trackpad");
   connect();
 } else {
-  reset("pair");
+  reset("pair", { error: fromQr.error });
 }
 setupKeepAwake();

@@ -1,5 +1,5 @@
 import { confirmSheet, h, toast } from "../js/dom.js";
-import { back } from "../js/router.js";
+import { back, go } from "../js/router.js";
 import { api, send, store } from "../js/net.js";
 
 const CACHE = "salotto.system";
@@ -68,25 +68,7 @@ export function systemScreen() {
       h("div", { class: "list" }, kv("Indirizzo", ipV), kv("MAC", macV, copyBtn(() => macV.textContent)), kv("Broadcast", bcV)),
       h("div", { class: "note" }, "Per accenderlo serve un'app Wake-on-LAN sul telefono. Qui trovi i dati da inserire."),
       h("div", { class: "section" }, "Sicurezza"),
-      h(
-        "div",
-        { class: "list" },
-        h(
-          "button",
-          {
-            class: "row",
-            onclick: async () => {
-              if (!(await confirmSheet({ title: "Rigenerare il codice?", text: "I telefoni collegati vanno ricollegati con il nuovo QR che comparirà sulla TV.", ok: "Rigenera", danger: true }))) return;
-              try {
-                await api("/api/token/regenerate", { method: "POST" });
-              } catch {
-                /* il nostro codice non vale più: è normale */
-              }
-            },
-          },
-          "Rigenera il codice di collegamento",
-        ),
-      ),
+      h("div", { class: "list" }, h("button", { class: "row", onclick: () => go("devices") }, "Dispositivi abbinati")),
     ),
   );
   return { el };

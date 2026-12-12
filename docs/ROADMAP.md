@@ -6,7 +6,6 @@ Non sono promesse: sono le cose che hanno più senso dopo che la v1 è in uso qu
 
 - **Telecomando a frecce.** Una croce direzionale con OK e Indietro per i siti che si usano meglio con le frecce (player video, menu). Le frecce e Invio sono già tasti speciali del server (`key`): manca solo la schermata.
 - **Scorciatoie per i player.** Spazio, schermo intero, avanti/indietro di 10 secondi, sottotitoli, per i siti più usati.
-- **Più telefoni, con nome.** Un codice per telefono, revocabile da solo, invece di un unico codice.
 - **Cronologia e ultimo sito.** Ricordare l'ultimo sito aperto e proporlo in cima alla home.
 - **Appunti.** Incollare sul PC un testo copiato sul telefono (indirizzi, codici).
 

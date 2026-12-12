@@ -14,7 +14,9 @@ ITEM="$LIST_SCHEMA.custom-keybinding:$SLOT"
 BINDING=${SALOTTO_HOME_KEY:-<Control><Alt>h}
 PORT=${SALOTTO_PORT:-3000}
 # GNOME esegue il comando senza shell: niente pipe né variabili.
-COMMAND="curl -fsS -X POST http://127.0.0.1:$PORT/api/nav/home"
+DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# salotto-api manda il token di "Questo PC" senza metterlo nella riga di comando.
+COMMAND="env SALOTTO_PORT=$PORT $DIR/salotto-api POST /api/nav/home"
 
 # gsettings stampa avvisi di GLib sulla traduzione di GWeather (non c'entrano): si tolgono.
 gsettings() {

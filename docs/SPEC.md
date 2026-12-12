@@ -51,7 +51,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
   - `/api/background` sfondo (5.7 e 6.5): lettura, salvataggio, caricamento foto.
   - `/api/system` stato del PC per la schermata Sistema: indirizzo MAC, IP, sospensione (5.7).
 - **Dati**: `~/.config/salotto/sites.json`, scritto in modo atomico. Campi: `id`, `name`, `url`, `iconPath`, `order`, più per i siti a dominio dinamico (5.6): `dynamic` (bool), `lastGoodUrl`, `history[]` (storico, vedi 5.6), `fallbackUrls[]`, `referencePages[]`, `domainPattern`, `signature`, `lastResolvedAt`.
-- **Altri file in `~/.config/salotto/`**: `settings.json` (sensibilità del trackpad, sfondo, accento), `background.jpg` (foto di sfondo, 6.5), `tlds.txt` (elenco IANA in cache, 5.6).
+- **Altri file in `~/.config/salotto/`**: `settings.json` (sensibilità del trackpad, sfondo, accento), `devices.json` e `local.token` (dispositivi abbinati, 5.5), `background.jpg` (foto di sfondo, 6.5), `tlds.txt` (elenco IANA in cache, 5.6).
 - **Aggiornamento live**: quando cambio i siti dal telefono, la home sulla TV si aggiorna subito via WebSocket.
 
 ## 5. Comportamento
@@ -99,12 +99,16 @@ Scelta consigliata, da confermare dopo il punto 3:
 - Eventi inviati a blocchi a circa 60 Hz. Obiettivo: ritardo percepito sotto i 50 ms in LAN.
 - Sensibilità regolabile (impostazione semplice, valore salvato).
 
-### 5.5 Sicurezza
+### 5.5 Sicurezza e abbinamento dei dispositivi
 
-- Primo collegamento: la TV mostra un QR code con un token. L'iPhone lo scansiona e salva il token.
-- Ogni connessione WebSocket e ogni chiamata `/api` richiede il token.
-- Controllo `Origin` sul WebSocket.
-- Il token si può rigenerare dalla schermata di gestione.
+- **Un token per dispositivo.** Ogni dispositivo abbinato ha un proprio token (32 byte casuali). Il server salva solo l'impronta SHA-256 in `~/.config/salotto/devices.json` (0600, cartella 0700) con id, nome, tipo (`phone` o `pc`), data di abbinamento e **ultimo accesso** (aggiornato al massimo una volta al minuto). Il token in chiaro esiste solo sul dispositivo.
+- **Abbinamento col QR.** La TV (o *Impostazioni → Dispositivi → Abbina un altro telefono*) crea una sessione di abbinamento: un codice di 16 caratteri **valido 5 minuti e una volta sola**, messo nel QR dopo il `#` (`http://<ip>:<porta>/#p=CODICE`, quindi mai nei log). Il telefono lo scambia con `POST /api/pair` e riceve il suo token, che salva. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto (e l'abbinamento si blocca per tutti dopo 40 errori al minuto).
+- **Ogni rotta `/api` e ogni messaggio WebSocket richiede il token**, anche da loopback; le uniche eccezioni sono `POST /api/pair` (ha il codice del QR) e `POST /api/pair/local`. Il confronto è a tempo costante. Host e Origin si controllano su ogni richiesta e sul WebSocket.
+- **"Questo PC".** TV e impostazioni sul PC (`http://127.0.0.1:<porta>/app`) ottengono da sole il token di "Questo PC" (`local.token`, 0600) con `POST /api/pair/local`, **solo se**: la connessione arriva da loopback (127.0.0.1 o ::1), l'Host è esattamente `127.0.0.1:<porta>` o `localhost:<porta>`, l'Origin manca o è l'origine del server, e se il browser manda `Sec-Fetch-Site` è `same-origin` o `none`. Altrimenti (pagina web esterna, DNS rebinding, IP di rete locale) serve il QR. Gli script locali (`npm run home`, scorciatoia, `send`) leggono lo stesso `local.token`.
+- **Quando compare il QR.** Da solo, sulla TV, **solo se nessun telefono è abbinato** (primo avvio, o dopo aver rimosso l'ultimo). Se l'utente lo chiude, non riappare finché l'elenco dei telefoni non cambia (lo stato è salvato nel server, quindi vale anche dopo un riavvio o un ritorno alla home). Con almeno un telefono abbinato non compare mai da solo, nemmeno se il telefono è spento: la TV mostra solo l'indicatore "Telefono non collegato". Il tasto QR della barra lo apre sempre a richiesta.
+- **Ricollegamento.** Il telefono riusa il token salvato e si ricollega da solo (tentativi con pausa crescente fino a 8 s). Solo un rifiuto esplicito del server (dispositivo rimosso) cancella il token e mostra la schermata di abbinamento.
+- **Dispositivi** (*Impostazioni → Dispositivi*): elenco con nome, ultimo accesso e stato; *Rimuovi* revoca il token e chiude i collegamenti aperti; "Questo PC" non si rimuove.
+- **Aggiornamento da versioni precedenti.** Il vecchio codice unico (`auth.json`) diventa un telefono abbinato "Telefono" se un telefono si era già collegato, poi il file viene cancellato.
 
 ### 5.6 Siti a dominio dinamico (fin dalla v1, ricerca automatica inclusa)
 
@@ -250,7 +254,7 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 **Schermata Impostazioni**
 
 - Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Sistema**.
-- **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, "Rigenera token" (5.5).
+- **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, elenco dei dispositivi abbinati (5.5).
 
 **Schermata Tastiera**
 

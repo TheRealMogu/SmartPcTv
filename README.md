@@ -18,6 +18,10 @@ npm start
 
 Avvia il server su `http://127.0.0.1:3000` (solo loopback finché non c'è il token, fase 3) e apre Chrome a schermo intero sulla home `/tv`, con il profilo dedicato `~/.config/salotto/chrome-profile`. Il tuo profilo di tutti i giorni (`~/.config/google-chrome`) non viene usato.
 
+Chrome parte sempre con `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa, non con quella del portachiavi GNOME. Così i login restano validi anche se il portachiavi è bloccato (login automatico, avvio da servizio) o cambia stato tra un avvio e l'altro; con il portachiavi Chrome usa chiavi diverse nei due casi e i login salvati con una non si leggono con l'altra. Contro: la cifratura è debole (stessa chiave per tutti), quindi non salvare nel profilo dedicato password che non vuoi esporre ad altri programmi del tuo utente.
+
+**Passaggio al flag:** i cookie creati prima, con il portachiavi, non sono leggibili e vanno rifatti (login di nuovo nei servizi). Le estensioni restano. Una copia dei vecchi file è in `~/.config/salotto/backup-prima-di-password-store-basic/`.
+
 Se Chrome dedicato è già aperto lo riusa. Se lo chiudi, il server lo riapre sulla home entro pochi secondi. Ferma tutto con Ctrl+C nel terminale (Chrome resta aperto).
 
 ## Input (fase 2)

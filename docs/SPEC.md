@@ -61,6 +61,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
 - Si avvia con un profilo dedicato: `--user-data-dir=~/.config/salotto/chrome-profile`.
 - Gli adblocker li installo io a mano dallo store, una volta sola. Il programma **non** li gestisce e **non** usa modalità headless o flag che disattivano le estensioni.
 - Porta di debug solo locale: `--remote-debugging-port=9222` con bind su `127.0.0.1`.
+- Sempre `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non dipendono dal portachiavi GNOME. Senza, Chrome usa chiavi diverse a seconda che il portachiavi sia disponibile o no (sessione con login automatico, avvio da systemd, portachiavi bloccato) e i login già salvati diventano illeggibili, quindi "non restano". Compromesso: la cifratura non protegge da altri processi dello stesso utente. Accettabile su un mini PC da salotto.
 - Si avvia a schermo intero sulla home `/tv`.
 - Se Chrome è già aperto, il programma lo riusa; se è chiuso, lo rilancia.
 
@@ -171,7 +172,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 - Login automatico GDM: in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<utente>` (richiede `sudo`).
 - Uno script `scripts/power-setup.sh apply|restore|status` salva i valori attuali e li ripristina. I comandi esatti vengono mostrati e approvati prima di eseguirli.
 - Compromesso: chi ha accesso fisico alla macchina ha la sessione. Su un mini PC da salotto è accettabile.
-- Rischio noto: con il login automatico il portachiavi di GNOME non viene sbloccato, e Chrome può chiedere la password del portachiavi per cookie e password salvate. Da decidere prima di fare il login nei servizi: password del portachiavi vuota, oppure `--password-store=basic` per il profilo dedicato (ma cambiarlo dopo fa perdere i login già salvati).
+- Portachiavi: con il login automatico non viene sbloccato. Deciso: Chrome parte sempre con `--password-store=basic` (5.1), quindi i login non dipendono dal portachiavi.
 
 **Wake-on-LAN**
 
@@ -323,12 +324,11 @@ Ogni fase si chiude con una verifica che posso fare io.
 
 ## 11. Decisioni
 
-Prese: nome **Salotto**, accento **#0071E3**, porta server **3000**, Wayland + `ydotool`, GNOME, siti iniziali = quelli del mockup, Inter in locale (`@fontsource/inter`). Fino alla fase 3 (token) il server risponde solo su `127.0.0.1`.
+Prese: Chrome dedicato sempre con `--password-store=basic` (5.1), nome **Salotto**, accento **#0071E3**, porta server **3000**, Wayland + `ydotool`, GNOME, siti iniziali = quelli del mockup, Inter in locale (`@fontsource/inter`). Fino alla fase 3 (token) il server risponde solo su `127.0.0.1`.
 
 Ancora aperte (da chiedermi, non da assumere):
 
 
 - Per i siti dinamici: firma e pagine di riferimento (le fornisco io per ogni sito). Le estensioni non servono più: si usa l'elenco IANA completo.
-- Portachiavi con il login automatico: password vuota oppure `--password-store=basic` (5.7).
 - App Wake-on-LAN per iPhone o funzione del router: da scegliere.
 - Icone sul desktop: serve un'estensione di GNOME, da decidere se installarla.

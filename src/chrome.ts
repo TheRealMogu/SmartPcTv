@@ -39,6 +39,10 @@ export async function launchChrome(): Promise<void> {
     `--user-data-dir=${CHROME_PROFILE_DIR}`,
     `--remote-debugging-port=${DEBUG_PORT}`,
     `--remote-debugging-address=${DEBUG_HOST}`,
+    // Cookie e password cifrati con una chiave fissa, non con quella del
+    // portachiavi GNOME: i login restano validi anche se il portachiavi è
+    // bloccato (login automatico, avvio da systemd) o cambia stato tra due avvii.
+    "--password-store=basic",
     "--ozone-platform-hint=auto",
     "--start-fullscreen",
     "--no-first-run",

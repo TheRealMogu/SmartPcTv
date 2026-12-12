@@ -58,7 +58,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   let handler: ((req: any, res: any) => void) | null = null;
   const app = Fastify({
     logger: false,
-    bodyLimit: 12 * 1024 * 1024,
+    // Piccolo di proposito: le richieste normali sono poche righe di JSON. La foto di sfondo (JPEG) ha un limite suo, più alto.
+    bodyLimit: 64 * 1024,
     serverFactory: (h) => {
       handler = h;
       return createServer(h);
@@ -141,6 +142,26 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     limiter.ok(ip);
     (req as FastifyRequest & { device?: { id: string; kind: string } }).device = { id: dev.id, kind: dev.kind };
     void seed.devices.touch(dev.id).catch(() => {});
+  });
+
+  // --- intestazioni di sicurezza su ogni risposta (pagine, file, API, errori)
+  app.addHook("onSend", async (req, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Cross-Origin-Resource-Policy", "same-origin");
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+    const path = req.url.split("?")[0]!;
+    if (path.startsWith("/api/")) reply.header("Cache-Control", "no-store");
+    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
+      const host = req.headers.host ?? "";
+      const ws = hosts().has(host) ? ` ws://${host}` : "";
+      reply.header(
+        "Content-Security-Policy",
+        `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'${ws}; manifest-src 'self'; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`,
+      );
+    }
+    return payload;
   });
 
   // --- file statici
@@ -346,7 +367,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
           const r = await opener.open(site);
           if (!r.ok) reply({ type: "error", message: `Non trovo l'indirizzo di ${site.name}`, ...(r.detail ? { detail: r.detail } : {}) });
         } catch (e) {
-          console.error(`[open] ${site.name}: ${(e as Error).message}`);
+          console.error(`[open] ${(e as Error).message}`);
           reply({ type: "error", message: "Non riesco ad aprire il sito" });
         }
         return;
@@ -424,9 +445,9 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       lanServer = srv;
       lanIp = l.ip;
       servers.push(srv);
-      console.log(`[server] rete locale: http://${l.ip}:${port}/`);
+      console.log("[server] in ascolto anche sulla rete locale");
     } catch (e) {
-      console.error(`[server] non riesco ad ascoltare su ${l.ip}:${port}: ${(e as Error).message}`);
+      console.error(`[server] non riesco ad ascoltare sulla rete locale: ${(e as Error).message}`);
     }
   };
   await bindLan();

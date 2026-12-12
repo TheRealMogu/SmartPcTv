@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, stat, utimes, writeFile } from "node:fs/promises";
+import { readFile, stat, utimes } from "node:fs/promises";
+import { atomicWrite } from "./fsutil.js";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
 import { safeFetch } from "./net-safe.js";
@@ -89,10 +90,7 @@ export class TldStore {
       await utimes(this.file, new Date(), new Date()).catch(() => {}); // stessa versione: si ricontrolla fra 30 giorni
       return false;
     }
-    await mkdir(dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await writeFile(tmp, text, "utf8");
-    await rename(tmp, this.file);
+    await atomicWrite(this.file, text, 0o600);
     this.list = parsed.list;
     this.version = parsed.version;
     return true;

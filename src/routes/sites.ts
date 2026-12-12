@@ -4,7 +4,7 @@ import type { Context } from "../context.js";
 import { fetchIcon, iconPathFor, removeIcon } from "../icons.js";
 import { summarizeSteps } from "../resolver.js";
 import { normalizeUrl, type Site } from "../sites.js";
-import { normalizeZoom, ZOOMS } from "../zoom.js";
+import { normalizeZoom, ZOOMS } from "../zoomlevels.js";
 
 type Body = Record<string, unknown>;
 

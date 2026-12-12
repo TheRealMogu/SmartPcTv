@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -5,9 +6,15 @@ import WebSocket from "ws";
 import { DEBUG_HOST, DEBUG_PORT, HOST, PORT } from "./config.js";
 import { dpadSource } from "./dpad.js";
 
-const BINDING = "salottoNav";
+/** Nome casuale a ogni avvio: una pagina non può indovinarlo (e lo script lo toglie comunque da window). */
+export const BINDING = `_s${randomBytes(12).toString("hex")}`;
 const RETRY_MS = 2000;
-const SOURCE_FILE = join(dirname(fileURLToPath(import.meta.url)), "overlay-inject.js");
+export const SOURCE_FILE = join(dirname(fileURLToPath(import.meta.url)), "overlay-inject.js");
+
+/** Il binding accetta solo due parole; qualunque altra cosa si ignora. */
+export function navPayload(p: unknown): NavAction | null {
+  return p === "home" || p === "back" ? p : null;
+}
 
 export type NavAction = "home" | "back";
 interface TargetInfo {
@@ -42,7 +49,7 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
   let source: string | null = null;
 
   const loadSource = async (): Promise<string> => {
-    source ??= (await readFile(SOURCE_FILE, "utf8")).replaceAll("__TV_ORIGIN__", `http://${HOST}:${PORT}`);
+    source ??= (await readFile(SOURCE_FILE, "utf8")).replaceAll("__TV_ORIGIN__", `http://${HOST}:${PORT}`).replaceAll("__BINDING__", BINDING);
     return source;
   };
 
@@ -88,8 +95,8 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
         const t = m.params.targetInfo as TargetInfo;
         if (t.type === "page" || t.type === "iframe") void setup(m.params.sessionId as string, t.type === "page");
       } else if (m.method === "Runtime.bindingCalled" && m.params?.name === BINDING) {
-        const a = m.params.payload;
-        if (a === "home" || a === "back") onNav(a);
+        const a = navPayload(m.params.payload);
+        if (a) onNav(a);
       }
     });
     sock.on("error", () => {});

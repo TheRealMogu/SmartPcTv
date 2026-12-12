@@ -3,6 +3,11 @@
 // testuale: solo API DOM, così non violano CSP né Trusted Types.
 // L'origine della home è inserita dal server al posto del segnaposto qui sotto.
 (() => {
+  // Il binding ha un nome casuale scelto dal server a ogni avvio. Lo script lo prende subito e lo toglie
+  // da `window`: gli script del sito, che girano dopo, non lo trovano e non possono usarlo.
+  const BINDING = "__BINDING__";
+  const call = window[BINDING];
+  try { delete window[BINDING]; } catch { /* non cancellabile: resta comunque un nome non indovinabile */ }
   const KEY = Symbol.for("salotto.overlay");
   if (window[KEY]) return;
   if (!/^(https?|data|file):$/.test(location.protocol)) return;
@@ -29,7 +34,7 @@
 
   const nav = (action) => {
     try {
-      window.salottoNav(action);
+      call(action);
     } catch {
       /* binding assente: nessun effetto */
     }
@@ -80,7 +85,7 @@
     b.append(icon(d), t);
     // Tastiera / tecnologie assistive. Il mouse passa dai gestori sulla finestra
     // (più sotto), che coprono anche il fullscreen.
-    b.addEventListener("click", () => nav(action));
+    b.addEventListener("click", (e) => e.isTrusted && nav(action));
     buttons.push([action, b]);
     return b;
   };

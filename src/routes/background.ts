@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { atomicWrite } from "../fsutil.js";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { CONFIG_DIR } from "../config.js";
@@ -25,10 +26,7 @@ export function registerBackgroundRoutes(app: FastifyInstance, ctx: Context): vo
     if (!clean) return reply.code(400).send({ ok: false, error: "Non è un'immagine JPEG valida" });
     const lum = Number(req.query.lum);
     const { minDim, tooBright } = minDimFor(Number.isFinite(lum) ? lum : 0.5);
-    await mkdir(CONFIG_DIR, { recursive: true });
-    const tmp = `${PHOTO_FILE}.${process.pid}.tmp`;
-    await writeFile(tmp, clean.data);
-    await rename(tmp, PHOTO_FILE);
+    await atomicWrite(PHOTO_FILE, clean.data, 0o600);
     const cur = ctx.settings.get().background;
     await ctx.settings.update({ background: { ...cur, kind: "photo", minDim, tooBright, photoVersion: cur.photoVersion + 1 } });
     ctx.pushState();

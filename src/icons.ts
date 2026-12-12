@@ -1,4 +1,5 @@
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
+import { atomicWrite } from "./fsutil.js";
 import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
 import { safeFetch, type Fetched } from "./net-safe.js";
@@ -59,11 +60,8 @@ export async function fetchIcon(siteUrl: string, id: string, get: FetchFn = (u) 
       if (r.status !== 200 || r.body.length < 100 || r.body.length > 1024 * 1024) continue;
       const kind = sniffImage(r.body);
       if (!kind) continue;
-      await mkdir(dir, { recursive: true });
       const name = `${id}.${kind.ext}`;
-      const tmp = join(dir, `${name}.${process.pid}.tmp`);
-      await writeFile(tmp, r.body);
-      await rename(tmp, join(dir, name));
+      await atomicWrite(join(dir, name), r.body, 0o600);
       return name;
     } catch {
       /* prossimo candidato */

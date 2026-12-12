@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { CONFIG_DIR, SITES_FILE } from "./config.js";
+import { copyFile, readFile } from "node:fs/promises";
+import { SITES_FILE } from "./config.js";
+import { atomicWrite } from "./fsutil.js";
+import { normalizeZoom } from "./zoomlevels.js";
 
 export interface Site {
   id: string;
@@ -34,15 +35,34 @@ export interface HistoryEntry {
 
 export const HISTORY_CAP = 20;
 
+export const MAX_URL = 2048;
+
+/** Indirizzo apribile: solo http/https, senza credenziali, di lunghezza ragionevole. Chi lo chiama ha già un URL assoluto. */
+export function isWebUrl(input: unknown): input is string {
+  if (typeof input !== "string" || input.length > MAX_URL || /[\s\u0000-\u001f]/.test(input)) return false;
+  try {
+    const u = new URL(input);
+    return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password && u.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Aggiunge http(s):// se manca e controlla che sia un indirizzo web. Ritorna null se non lo è. */
 export function normalizeUrl(input: unknown): string | null {
   if (typeof input !== "string") return null;
   let t = input.trim();
-  if (!t || /\s/.test(t)) return null;
+  if (!t || t.length > MAX_URL || /\s/.test(t)) return null;
+  // Con uno schema esplicito deve essere http(s)://; "javascript:", "data:", "file:", "chrome:" ecc. non passano mai.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^https?:\/\//i.test(t)) {
+    // "sito.it:8080" è host:porta, non uno schema: ammesso solo se dopo i due punti ci sono cifre
+    if (!/^[a-z0-9.-]+:\d+(\/|$)/i.test(t)) return null;
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = `https://${t}`;
   try {
     const u = new URL(t);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (u.username || u.password) return null;
     if (!u.hostname.includes(".") && u.hostname !== "localhost") return null;
     return u.toString().replace(/\/$/, "");
   } catch {
@@ -105,17 +125,67 @@ export function toView(s: Site, index: number): SiteView {
   };
 }
 
-function isSite(x: unknown): x is Site {
-  if (typeof x !== "object" || x === null) return false;
-  const o = x as Record<string, unknown>;
-  return typeof o.id === "string" && typeof o.name === "string" && typeof o.url === "string" && typeof o.order === "number";
-}
+const str = (v: unknown, max: number): string | undefined => (typeof v === "string" ? v.slice(0, max) : undefined);
+const urls = (v: unknown, max: number): string[] | undefined => {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.map(normalizeUrl).filter((u): u is string => !!u).slice(0, max);
+  return out.length ? out : undefined;
+};
 
-async function atomicWrite(file: string, data: string): Promise<void> {
-  await mkdir(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, data, "utf8");
-  await rename(tmp, file);
+/**
+ * Controlla una voce letta da sites.json: tipi, lunghezze, indirizzi web validi.
+ * Una voce senza id, nome o indirizzo valido si scarta; i campi opzionali sbagliati si ignorano.
+ */
+export function sanitizeSite(x: unknown): Site | null {
+  if (typeof x !== "object" || x === null) return null;
+  const o = x as Record<string, unknown>;
+  const id = typeof o.id === "string" && /^[\w-]{1,64}$/.test(o.id) ? o.id : null;
+  const name = str(o.name, 40)?.trim();
+  const url = normalizeUrl(o.url);
+  if (!id || !name || !url || typeof o.order !== "number" || !Number.isFinite(o.order)) return null;
+  const site: Site = {
+    id,
+    name,
+    url,
+    iconPath: typeof o.iconPath === "string" && /^[\w-]+\.(png|jpg|gif|webp|ico)$/.test(o.iconPath) ? o.iconPath : null,
+    order: o.order,
+  };
+  if (typeof o.color === "string" && /^#[0-9a-fA-F]{6}$/.test(o.color)) site.color = o.color;
+  if (o.dynamic === true) site.dynamic = true;
+  if (o.useSiteNav === true) site.useSiteNav = true;
+  const zoom = normalizeZoom(o.zoom);
+  if (zoom !== 100) site.zoom = zoom;
+  const good = normalizeUrl(o.lastGoodUrl);
+  if (good) site.lastGoodUrl = good;
+  if (Array.isArray(o.history)) {
+    const h = o.history
+      .map((e): HistoryEntry | null => {
+        const r = (e ?? {}) as Record<string, unknown>;
+        const u = normalizeUrl(r.url);
+        return u && typeof r.successes === "number" && Number.isFinite(r.successes) && typeof r.lastSuccessAt === "string" ? { url: u, successes: r.successes, lastSuccessAt: r.lastSuccessAt.slice(0, 40) } : null;
+      })
+      .filter((e): e is HistoryEntry => !!e)
+      .slice(0, HISTORY_CAP);
+    if (h.length) site.history = h;
+  }
+  const fb = urls(o.fallbackUrls, 20);
+  if (fb) site.fallbackUrls = fb;
+  const rp = urls(o.referencePages, 20);
+  if (rp) site.referencePages = rp;
+  const pat = str(o.domainPattern, 200);
+  if (pat) {
+    try {
+      new RegExp(pat);
+      site.domainPattern = pat;
+    } catch {
+      /* schema non valido: si ignora */
+    }
+  }
+  const sig = str(o.signature, 200);
+  if (sig) site.signature = sig;
+  const when = str(o.lastResolvedAt, 40);
+  if (when) site.lastResolvedAt = when;
+  return site;
 }
 
 export class SiteStore {
@@ -132,20 +202,24 @@ export class SiteStore {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
     if (raw === null) {
-      await mkdir(CONFIG_DIR, { recursive: true });
       this.sites = SEED.map((s, i) => ({ id: randomUUID(), iconPath: null, order: i, ...s }));
       await this.save();
       return;
     }
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every(isSite)) {
-      throw new Error(`${this.file}: formato non valido (atteso un elenco di siti)`);
+    if (!Array.isArray(parsed)) throw new Error(`${this.file}: formato non valido (atteso un elenco di siti)`);
+    const good = parsed.map(sanitizeSite).filter((x): x is Site => !!x);
+    const seen = new Set<string>();
+    this.sites = good.filter((x) => !seen.has(x.id) && !!seen.add(x.id));
+    if (this.sites.length !== parsed.length) {
+      // Voci non valide (file modificato a mano o rovinato): si tiene una copia e si va avanti con le altre.
+      console.error(`[sites] ${parsed.length - this.sites.length} voci non valide ignorate (copia in sites.json.rovinato)`);
+      await copyFile(this.file, `${this.file}.rovinato`).catch(() => {});
     }
-    this.sites = parsed;
   }
 
   async save(): Promise<void> {
-    await atomicWrite(this.file, JSON.stringify(this.sites, null, 2) + "\n");
+    await atomicWrite(this.file, JSON.stringify(this.sites, null, 2) + "\n", 0o600);
   }
 
   list(): Site[] {

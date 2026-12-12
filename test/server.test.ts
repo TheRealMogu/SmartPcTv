@@ -422,3 +422,115 @@ test("WebSocket: apertura sito → stato con sito corrente; + e − cambiano lo 
   assert.equal(zoomed.at(-1), 100);
   ws.close();
 });
+
+// ---------------------------------------------------------------- audit sicurezza
+
+/** Richiesta con corpo grezzo (la `http` sopra manda solo JSON). */
+function rawPost(path: string, body: Buffer, type: string, token = pcToken()): Promise<Res> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: "POST", headers: { Host: `127.0.0.1:${port}`, "Content-Type": type, "Content-Length": String(body.length), Authorization: `Bearer ${token}` } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let b: unknown = text;
+        try { b = JSON.parse(text); } catch { /* testo */ }
+        resolve({ status: res.statusCode ?? 0, body: b });
+      });
+    });
+    req.on("error", (e) => (e as NodeJS.ErrnoException).code === "ECONNRESET" || (e as NodeJS.ErrnoException).code === "EPIPE" ? resolve({ status: 413, body: "chiusa" }) : reject(e));
+    req.end(body);
+  });
+}
+
+test("sicurezza: indirizzi dei siti solo http(s), senza credenziali, a ogni creazione e modifica", async () => {
+  const bad = ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "file:///etc/passwd", "chrome://settings", "chrome-extension://abc/x.html", "data:text/html,<script>alert(1)</script>", "ftp://sito.it/x", "https://utente:segreto@sito.it", "http://:pw@sito.it", "blob:https://sito.it/x", "view-source:https://sito.it", "about:blank", "https://" + "a".repeat(3000) + ".it"];
+  for (const url of bad) {
+    const r = await http("POST", "/api/sites", { token: pcToken(), json: { name: "X", url } });
+    assert.equal(r.status, 400, url.slice(0, 40));
+  }
+  const ok = await http("POST", "/api/sites", { token: pcToken(), json: { name: "Prova", url: "sito-di-prova.it", fallbackUrls: ["javascript:alert(1)", "https://ok.example.it"], referencePages: ["file:///x"] } });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.url, "https://sito-di-prova.it");
+  assert.deepEqual(ok.body.fallbackUrls, ["https://ok.example.it"], "gli indirizzi sbagliati nelle liste si scartano");
+  assert.deepEqual(ok.body.referencePages, []);
+  for (const url of bad.slice(0, 6)) assert.equal((await http("PUT", `/api/sites/${ok.body.id}`, { token: pcToken(), json: { url } })).status, 400, url);
+  assert.equal((await http("DELETE", `/api/sites/${ok.body.id}`, { token: pcToken() })).status, 200);
+});
+
+test("sicurezza: intestazioni su ogni risposta e CSP restrittiva sulle pagine", async () => {
+  for (const path of ["/tv", "/app", "/"]) {
+    const r = await rawGet(path);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers["x-content-type-options"], "nosniff");
+    assert.equal(r.headers["referrer-policy"], "no-referrer");
+    assert.equal(r.headers["x-frame-options"], "DENY");
+    const csp = String(r.headers["content-security-policy"]);
+    for (const part of ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"]) assert.ok(csp.includes(part), `${path}: ${part}`);
+    assert.ok(!/unsafe-inline[^;]*;[^]*script-src/.test(csp) && !/script-src[^;]*unsafe/.test(csp), "niente script inline");
+    assert.ok(!/\*/.test(csp), "nessun carattere jolly");
+    assert.ok(csp.includes(`ws://127.0.0.1:${port}`));
+  }
+  const api = await http("GET", "/api/sites", { token: pcToken() });
+  assert.equal(api.status, 200);
+  const e = await rawGet("/api/inesistente");
+  assert.equal(e.headers["x-content-type-options"], "nosniff", "anche sugli errori");
+  const js = await rawGet("/app/js/main.js");
+  assert.equal(js.headers["x-content-type-options"], "nosniff");
+  assert.equal(js.headers["content-security-policy"], undefined, "la CSP serve sulle pagine, non sui file");
+});
+
+function rawGet(path: string): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: "GET", headers: { Host: `127.0.0.1:${port}` } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("sicurezza: le risposte API non si mettono in cache", async () => {
+  const r = await new Promise<Record<string, unknown>>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path: "/api/sites", headers: { Host: `127.0.0.1:${port}`, Authorization: `Bearer ${pcToken()}` } }, (res) => { res.resume(); res.on("end", () => resolve(res.headers)); });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.equal(r["cache-control"], "no-store");
+});
+
+test("sicurezza: corpo JSON enorme rifiutato (limite 64 KB), foto di sfondo solo JPEG fino a 8 MB", async () => {
+  const big = Buffer.from(JSON.stringify({ name: "x".repeat(200_000), url: "https://a.example.it" }));
+  const r = await rawPost("/api/sites", big, "application/json");
+  assert.ok(r.status === 413 || r.status === 400, `status ${r.status}`);
+  const sites = (await http("GET", "/api/sites", { token: pcToken() })).body as unknown[];
+  assert.ok(sites.length > 0);
+  // Non è un JPEG: né il Content-Type giusto con byte sbagliati, né un PNG, né un tipo diverso.
+  assert.equal((await rawPost("/api/background/photo", Buffer.from("non sono un'immagine"), "image/jpeg")).status, 400);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]);
+  assert.equal((await rawPost("/api/background/photo", png, "image/jpeg")).status, 400);
+  const svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
+  assert.notEqual((await rawPost("/api/background/photo", svg, "image/svg+xml")).status, 200);
+  // Oltre 8 MB
+  const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(8 * 1024 * 1024 + 10)]);
+  const h = await rawPost("/api/background/photo", huge, "image/jpeg");
+  assert.equal(h.status, 413);
+  // Senza token non si carica nulla
+  assert.equal((await rawPost("/api/background/photo", Buffer.from([0xff, 0xd8, 0xff]), "image/jpeg", "sbagliato")).status, 401);
+});
+
+test("sicurezza: file di configurazione 0600 e cartella 0700 (sites.json, settings.json)", async () => {
+  await http("PUT", "/api/settings", { token: pcToken(), json: { sensitivity: 6 } });
+  for (const f of ["sites.json", "settings.json", "devices.json", "local.token"]) assert.equal((await stat(join(dir, f))).mode & 0o777, 0o600, f);
+  assert.equal((await stat(dir)).mode & 0o777, 0o700);
+});
+
+test("sicurezza: il token non compare in nessuna risposta di errore né nelle intestazioni", async () => {
+  const tok = pcToken();
+  const r = await http("GET", "/api/non-esiste", { token: tok });
+  assert.ok(!JSON.stringify(r.body).includes(tok));
+  const wrong = await http("GET", "/api/sites", { token: "x".repeat(43) });
+  assert.equal(wrong.status, 401);
+  assert.ok(!JSON.stringify(wrong.body).includes("x".repeat(43)));
+});

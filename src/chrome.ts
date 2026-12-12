@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { ensurePrivateDir } from "./fsutil.js";
 import WebSocket from "ws";
-import { CHROME_BIN, CHROME_PROFILE_DIR, DEBUG_HOST, DEBUG_PORT, TV_URL } from "./config.js";
+import { isWebUrl } from "./sites.js";
+import { CHROME_BIN, CONFIG_DIR, CHROME_PROFILE_DIR, DEBUG_HOST, DEBUG_PORT, TV_URL } from "./config.js";
 
 const DEBUG_BASE = `http://${DEBUG_HOST}:${DEBUG_PORT}`;
 
@@ -34,7 +35,8 @@ export async function chromeAlive(): Promise<boolean> {
  * Il profilo di tutti i giorni (~/.config/google-chrome) non viene mai usato.
  */
 export async function launchChrome(): Promise<void> {
-  await mkdir(CHROME_PROFILE_DIR, { recursive: true });
+  await ensurePrivateDir(CONFIG_DIR);
+  await ensurePrivateDir(CHROME_PROFILE_DIR);
   const args = [
     `--user-data-dir=${CHROME_PROFILE_DIR}`,
     `--remote-debugging-port=${DEBUG_PORT}`,
@@ -188,6 +190,8 @@ export function cdp(method: string, params: Record<string, unknown> = {}): Promi
 
 /** Apre l'indirizzo nella stessa scheda (SPEC 5.2). */
 export async function navigate(url: string): Promise<void> {
+  // Ultima difesa: qualunque cosa arrivi qui, in Chrome entrano solo indirizzi http(s) senza credenziali.
+  if (!isWebUrl(url)) throw new Error("indirizzo non ammesso");
   await cdp("Page.navigate", { url });
 }
 

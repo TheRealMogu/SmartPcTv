@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Nuovo sito</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 59px 20px 34px; background: #0B0B0D; color: #F5F5F7; font-family: Inter, -apple-system, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+<button style="height: 44px; min-width: 64px; border: 0; background: transparent; color: #4DA3FF; font-size: 17px; padding: 0; text-align: left">Annulla</button>
+<div style="font-size: 17px; font-weight: 600">Nuovo sito</div>
+<div style="min-width: 64px"></div>
+</div>
+
+<div style="margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px">
+<div style="width: 112px; height: 112px; border-radius: 26px; background: #2A3A55; display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 600; letter-spacing: -0.02em">A</div>
+<div style="font-size: 13px; line-height: 18px; color: #98989F">Icona presa in automatico dal sito</div>
+</div>
+
+<div style="margin-top: 32px; border-radius: 16px; background: #1C1C1E; overflow: hidden">
+<div style="display: flex; align-items: center; height: 56px; padding: 0 16px; gap: 12px">
+<div style="width: 80px; font-size: 15px; color: #98989F">Nome</div>
+<input aria-label="Nome del sito" value="Apple TV" style="flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: #F5F5F7; font-size: 17px; padding: 0; outline: none">
+</div>
+<div style="display: flex; align-items: center; height: 56px; padding: 0 16px; gap: 12px; border-top: 1px solid #2C2C2E; box-sizing: border-box">
+<div style="width: 80px; font-size: 15px; color: #98989F">Indirizzo</div>
+<input aria-label="Indirizzo del sito" value="tv.apple.com" style="flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: #F5F5F7; font-size: 17px; padding: 0; outline: none">
+</div>
+</div>
+
+<div style="margin-top: 10px; padding: 0 4px; font-size: 13px; line-height: 18px; color: #8E8E93">Basta il nome del sito, aggiungo io https:// davanti.</div>
+
+<div style="flex: 1"></div>
+
+<button style="height: 52px; border-radius: 26px; border: 0; background: {{accent}}; color: #FFFFFF; font-size: 17px; font-weight: 600; padding: 0">Salva</button>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0071E3","options":["#0071E3","#6E56CF","#E5484D","#30A46C"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#0071E3' };
+}
+}
+</script>
+</body>
+</html>

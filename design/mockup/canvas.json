@@ -1,0 +1,20 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-12T13:10:00Z" },
+  "title": "Browser da divano",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 240, "w": 1920, "h": 1080, "title": "TV · Home" },
+    "Trackpad.dc.html": { "x": 0, "y": 1680, "w": 390, "h": 844, "title": "Telefono · Trackpad" },
+    "Tastiera.dc.html": { "x": 470, "y": 1680, "w": 390, "h": 844, "title": "Telefono · Tastiera" },
+    "Siti.dc.html": { "x": 940, "y": 1680, "w": 390, "h": 844, "title": "Telefono · Gestione siti" },
+    "Nuovo.dc.html": { "x": 1410, "y": 1680, "w": 390, "h": 844, "title": "Telefono · Nuovo sito" }
+  },
+  "order": ["Main.dc.html", "Trackpad.dc.html", "Tastiera.dc.html", "Siti.dc.html", "Nuovo.dc.html"],
+  "notes": {
+    "n1": { "x": 0, "y": 0, "text": "Schermo TV", "kind": "title1", "maxW": 1920 },
+    "n2": { "x": 0, "y": 1440, "text": "Telefono (iPhone 15 Pro)", "kind": "title1", "maxW": 1800 }
+  },
+  "designSystems": []
+}

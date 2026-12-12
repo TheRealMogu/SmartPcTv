@@ -20,6 +20,8 @@ export interface Site {
   domainPattern?: string;
   signature?: string;
   lastResolvedAt?: string;
+  /** Frecce: usa la navigazione del sito (tasti freccia veri) invece del focus visivo di Salotto. */
+  useSiteNav?: boolean;
 }
 
 export interface HistoryEntry {

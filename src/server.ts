@@ -7,7 +7,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { HOST } from "./config.js";
 import { focusHome, goBack, goHome } from "./chrome.js";
 import { LAUNCH_CHROME } from "./config.js";
-import { SILENT, execute, parseCommand } from "./commands.js";
+import { execute, isOrdered, isSilent, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { Pointer } from "./input.js";
 import { isLoopbackAddr } from "./network.js";
@@ -86,6 +86,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     ...seed,
     resolve: (site) => opener.resolve(site),
     forget: (id) => opener.forget(id),
+    leaveSite: () => opener.leaveSite(),
+    currentSite: () => opener.current(),
     broadcast: (msg, to) => {
       for (const c of conns) {
         if (!c.authed) continue;
@@ -157,7 +159,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       return reply.code(502).send({ ok: false, error: "Chrome non risponde" });
     }
   };
-  app.post("/api/nav/home", nav(async () => (opener.cancel(), goHome())));
+  app.post("/api/nav/home", nav(async () => (opener.cancel(), opener.leaveSite(), goHome())));
   app.post("/api/nav/back", nav(async () => (opener.cancel(), goBack())));
 
   // Secondo avvio dell'applicazione: porta Chrome in primo piano, non apre nulla di nuovo.
@@ -308,18 +310,22 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   async function handle(conn: Conn, msg: Record<string, unknown>): Promise<void> {
     const reply = (m: Outgoing) => send(conn.ws, m);
     const cmd = parseCommand(msg);
-    if (cmd?.type === "nav") opener.cancel();
+    // Home e Indietro annullano una ricerca in corso; le frecce no.
+    if (cmd?.type === "nav" && (cmd.action === "home" || cmd.action === "back")) {
+      opener.cancel();
+      if (cmd.action === "home") opener.leaveSite();
+    }
     if (cmd) {
       const run = async () => {
         try {
-          const extra = await execute(cmd, pointer);
-          if (!SILENT.has(cmd.type)) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
+          const extra = await execute(cmd, pointer, { siteNav: () => !!opener.current()?.useSiteNav });
+          if (!isSilent(cmd)) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
         } catch (e) {
           console.error(`[cmd] ${cmd.type}: ${(e as Error).message}`);
           reply({ type: "result", cmd: cmd.type, ok: false, message: "Comando non riuscito" });
         }
       };
-      if (cmd.type === "text" || cmd.type === "key") conn.chain = conn.chain.then(run);
+      if (isOrdered(cmd)) conn.chain = conn.chain.then(run);
       else await run();
       return;
     }

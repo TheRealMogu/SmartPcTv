@@ -2,6 +2,9 @@ import { h, icon, toast } from "../js/dom.js";
 import { go } from "../js/router.js";
 import { on, send, sendWait, store } from "../js/net.js";
 import { createTrackpad } from "../js/trackpad.js";
+import { createDpad } from "../js/dpad.js";
+
+const MODE_KEY = "salotto.padMode";
 
 /** Intestazione con il pallino di stato: usata da Trackpad e Tastiera. */
 export function statusLine() {
@@ -40,7 +43,26 @@ export function trackpadScreen() {
     h("div", null, "Due dita: scorri la pagina"),
   );
   const tp = createTrackpad(pad);
+  const dpad = createDpad();
   const offState = on("state", (s) => tp.setSensitivity(s.settings?.sensitivity ?? 5));
+
+  // Selettore Trackpad | Frecce: la scelta resta salvata sul telefono.
+  let mode = localStorage.getItem(MODE_KEY) === "arrows" ? "arrows" : "trackpad";
+  const area = h("div", { class: "area" });
+  const segBtn = (value, label) =>
+    h("button", { class: "seg-b", type: "button", role: "tab", "data-mode": value, onclick: () => setMode(value) }, label);
+  const seg = h("div", { class: "seg", role: "tablist", "aria-label": "Modalità" }, segBtn("trackpad", "Trackpad"), segBtn("arrows", "Frecce"));
+  function setMode(m) {
+    mode = m;
+    localStorage.setItem(MODE_KEY, m);
+    for (const b of seg.children) {
+      const on = b.dataset.mode === m;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
+    }
+    area.replaceChildren(m === "arrows" ? dpad.el : pad);
+  }
+  setMode(mode);
 
   const el = h(
     "div",
@@ -51,7 +73,8 @@ export function trackpadScreen() {
       status.el,
       h("button", { class: "round", "aria-label": "Impostazioni", onclick: () => go("settings") }, icon("grid", 22)),
     ),
-    pad,
+    seg,
+    area,
     h(
       "div",
       { class: "bar" },
@@ -66,6 +89,7 @@ export function trackpadScreen() {
     el,
     destroy() {
       tp.destroy();
+      dpad.destroy();
       status.destroy();
       offState();
     },

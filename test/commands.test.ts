@@ -46,3 +46,14 @@ test("altro: scartato", () => {
   assert.equal(parseCommand({ type: "rm -rf" }), null);
   assert.equal(parseCommand({ type: "open", id: "x" }), null);
 });
+
+test("nav: frecce e OK", () => {
+  assert.deepEqual(parseCommand({ type: "nav", action: "dir", dir: "up" }), { type: "nav", action: "dir", dir: "up" });
+  for (const dir of ["up", "down", "left", "right"]) assert.equal(parseCommand({ type: "nav", action: "dir", dir })?.type, "nav");
+  assert.deepEqual(parseCommand({ type: "nav", action: "ok" }), { type: "nav", action: "ok" });
+  assert.equal(parseCommand({ type: "nav", action: "dir", dir: "diagonale" }), null);
+  assert.equal(parseCommand({ type: "nav", action: "dir" }), null);
+  assert.equal(parseCommand({ type: "nav", action: "dir", dir: "__proto__" }), null);
+  assert.equal(parseCommand({ type: "nav", action: "rm -rf" }), null);
+  assert.deepEqual(parseCommand({ type: "nav", action: "home" }), { type: "nav", action: "home" });
+});

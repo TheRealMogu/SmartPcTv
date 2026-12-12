@@ -27,6 +27,8 @@ export interface OpenHooks {
 export class Opener {
   private cache = new ResolveCache();
   private ctl: AbortController | null = null;
+  /** Ultimo sito aperto dalla home (serve alle frecce e allo zoom); null sulla home. */
+  private currentId: string | null = null;
 
   constructor(
     private readonly store: SiteStore,
@@ -34,6 +36,15 @@ export class Opener {
     private readonly hooks: OpenHooks,
     private readonly go: (url: string) => Promise<unknown> = navigate,
   ) {}
+
+  current(): Site | undefined {
+    return this.currentId ? this.store.get(this.currentId) : undefined;
+  }
+
+  /** La scheda è tornata alla home della TV. */
+  leaveSite(): void {
+    this.currentId = null;
+  }
 
   /** Annulla una ricerca in corso (Indietro o Home dal telefono). */
   cancel(): void {
@@ -46,16 +57,19 @@ export class Opener {
     this.cancel();
     if (!site.dynamic) {
       await this.go(site.url);
+      this.currentId = site.id;
       return { ok: true };
     }
     const cached = this.cache.get(site.id);
     if (cached) {
       await this.go(cached);
+      this.currentId = site.id;
       return { ok: true };
     }
     const o = await this.resolve(site);
     if (!o.resolved) return { ok: false, detail: summarizeSteps(o.steps) || undefined };
     await this.go(o.resolved.url);
+    this.currentId = site.id;
     return { ok: true };
   }
 

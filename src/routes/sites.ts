@@ -25,6 +25,7 @@ function parseSite(b: Body, partial: boolean): { error: string } | { patch: Part
     patch.url = url;
   }
   if (b.dynamic !== undefined) patch.dynamic = b.dynamic === true;
+  if (b.useSiteNav !== undefined) patch.useSiteNav = b.useSiteNav === true ? true : undefined;
   if (b.domainPattern !== undefined) {
     const p = str(b.domainPattern, 200) ?? "";
     try {
@@ -53,6 +54,7 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
     url: s.url,
     iconUrl: store.views().find((v) => v.id === s.id)?.iconUrl ?? null,
     dynamic: !!s.dynamic,
+    useSiteNav: !!s.useSiteNav,
     domainPattern: s.domainPattern ?? "",
     signature: s.signature ?? "",
     fallbackUrls: s.fallbackUrls ?? [],

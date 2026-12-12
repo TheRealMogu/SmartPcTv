@@ -14,7 +14,6 @@ Mini PC Debian (GNOME su Wayland) collegato a un monitor/TV. Voglio usarlo come 
 
 ## 2. Fuori scopo per la v1
 
-- Telecomando a frecce (si valuta dopo).
 - Account utente, cloud, app native iOS.
 - Raccomandazioni di contenuti, locandine, ricerca unificata tra servizi.
 - Lancio di app che non siano siti web.
@@ -89,6 +88,9 @@ Scelta consigliata, da confermare dopo il punto 3:
 - Dimensione del cursore grande (48 px) con `gsettings set org.gnome.desktop.interface cursor-size 48`, per vederlo dal divano.
 
 ### 5.4 Trackpad dal telefono
+
+**Modalità Frecce.** Comandi `nav` con `action: "dir"` (`dir`: up/down/left/right) e `action: "ok"`. Uno script iniettato con `Page.addScriptToEvaluateOnNewDocument` (stesso meccanismo del pulsante Home, solo frame principale, nome della funzione casuale a ogni avvio) sceglie l'elemento cliccabile più vicino nella direzione richiesta (a, button, [role=button], [tabindex], cursor:pointer; scartati nascosti e minuscoli), lo evidenzia con un bordo bianco da 4 px e una leggera scala e lo porta in vista. Il focus parte dal centro visibile. OK restituisce le coordinate e il server fa il clic con `Input.dispatchMouseEvent`. Senza candidati le frecce scorrono la pagina. Il bordo sparisce al primo movimento del mouse. Per sito c'è l'interruttore **Usa navigazione del sito**: le frecce e OK diventano tasti reali (`Input.dispatchKeyEvent`) e lo script non interviene.
+
 
 - Un dito che scorre: sposta il cursore, con leggera accelerazione.
 - Tocco singolo: clic sinistro.
@@ -251,6 +253,7 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 **Schermata Trackpad** (principale)
 
 - Intestazione: pallino verde con "Salotto · connesso" a sinistra, pulsante tondo 44 px con icona griglia a destra (apre Impostazioni).
+- Selettore **Trackpad | Frecce** sotto l'intestazione (scelta ricordata sul telefono). In modalità **Frecce**: croce direzionale grande con OK al centro; tenendo premuta una freccia il comando si ripete (dopo 350 ms, poi ogni 110 ms). Indietro e Home restano nella barra in basso.
 - Trackpad: occupa tutto lo spazio libero, superficie `#1C1C1E`, raggio 28 px, bordo 1 px. In basso tre righe di aiuto (14 px): "Un dito: muovi il cursore", "Tocca: clic", "Due dita: scorri la pagina".
 - Barra in basso, 5 pulsanti tondi da 52 px con etichetta da 11 px: Indietro, Home, **Tastiera** (colore accento), Vol −, Vol +.
 

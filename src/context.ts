@@ -29,6 +29,10 @@ export interface Context {
   iconDir?: string;
   /** Cerca l'indirizzo giusto di un sito a dominio dinamico ("Cerca ora"). */
   resolve: (site: Site) => Promise<Outcome>;
+  /** La scheda è tornata alla home (frecce e zoom non riguardano più nessun sito). */
+  leaveSite: () => void;
+  /** Il sito aperto adesso dalla home, se c'è. */
+  currentSite: () => Site | undefined;
   /** Dimentica l'indirizzo in cache di un sito. */
   forget: (id: string) => void;
   /** Esce dall'applicazione: ferma server e Chrome dedicato. */

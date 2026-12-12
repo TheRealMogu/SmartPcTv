@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
 import { DEBUG_HOST, DEBUG_PORT, HOST, PORT } from "./config.js";
+import { dpadSource } from "./dpad.js";
 
 const BINDING = "salottoNav";
 const RETRY_MS = 2000;
@@ -24,7 +25,7 @@ interface Msg {
 }
 
 /**
- * Tiene l'overlay Home/Indietro in ogni pagina (e iframe) di Chrome.
+ * Tiene l'overlay Home/Indietro in ogni pagina (e iframe) di Chrome, e lo script delle frecce (D-pad) in ogni pagina.
  *
  * Si collega al browser, osserva le schede e, per ognuna, registra il binding
  * e lo script da eseguire a ogni nuovo documento. Se Chrome si chiude o si
@@ -49,6 +50,7 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
     const res = await fetch(`http://${DEBUG_HOST}:${DEBUG_PORT}/json/version`, { signal: AbortSignal.timeout(1500) });
     const { webSocketDebuggerUrl } = (await res.json()) as { webSocketDebuggerUrl: string };
     const code = await loadSource();
+    const dpad = await dpadSource();
     const sock = new WebSocket(webSocketDebuggerUrl);
     ws = sock;
     let nextId = 1;
@@ -61,12 +63,14 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
       return Promise.resolve();
     };
 
-    const setup = async (sessionId: string) => {
+    const setup = async (sessionId: string, isPage: boolean) => {
       // Ordine importante: il binding deve esistere prima che lo script giri.
       await send("Runtime.addBinding", { name: BINDING }, sessionId);
       await send("Runtime.enable", {}, sessionId);
       await send("Page.enable", {}, sessionId);
       await send("Page.addScriptToEvaluateOnNewDocument", { source: code, runImmediately: true }, sessionId);
+      // Frecce (D-pad): solo nel documento principale, con lo stesso meccanismo.
+      if (isPage) await send("Page.addScriptToEvaluateOnNewDocument", { source: dpad, runImmediately: true }, sessionId);
     };
 
     sock.on("open", () => {
@@ -82,7 +86,7 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
         }
       } else if (m.method === "Target.attachedToTarget") {
         const t = m.params.targetInfo as TargetInfo;
-        if (t.type === "page" || t.type === "iframe") void setup(m.params.sessionId as string);
+        if (t.type === "page" || t.type === "iframe") void setup(m.params.sessionId as string, t.type === "page");
       } else if (m.method === "Runtime.bindingCalled" && m.params?.name === BINDING) {
         const a = m.params.payload;
         if (a === "home" || a === "back") onNav(a);

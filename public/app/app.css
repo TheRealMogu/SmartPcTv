@@ -58,6 +58,20 @@ input, textarea { font-family: inherit; -webkit-user-select: text; user-select: 
   touch-action: none; -webkit-user-select: none; user-select: none; transition: background 120ms;
 }
 .pad.touching { background: #222225; }
+.area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.area > .pad { margin-top: 12px; }
+.seg { margin-top: 12px; display: flex; padding: 3px; border-radius: 14px; background: var(--surface); flex: none; }
+.seg-b { flex: 1; height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--text-2); font-size: 15px; font-weight: 600; }
+.seg-b.on { background: #3A3A3C; color: var(--text); }
+
+/* croce direzionale */
+.dpad { flex: 1; min-height: 0; margin-top: 12px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border);
+  display: grid; grid-template: "." 1fr "." 1fr "." 1fr / 1fr 1fr 1fr; grid-template-areas: ". up ." "left ok right" ". down ."; gap: 10px; padding: 18px; align-content: center; }
+.dkey { border: 0; border-radius: 24px; background: #2C2C2E; color: var(--text); display: flex; align-items: center; justify-content: center; min-height: 72px; max-height: 120px; align-self: center; touch-action: none; font-size: 24px; font-weight: 700; }
+.dkey svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dkey.up { grid-area: up; } .dkey.down { grid-area: down; } .dkey.left { grid-area: left; } .dkey.right { grid-area: right; }
+.dkey.ok { grid-area: ok; border-radius: 50%; background: var(--accent); color: #fff; aspect-ratio: 1; max-height: 120px; justify-self: center; width: 100%; max-width: 120px; }
+.dkey:active, .dkey.pressed { filter: brightness(1.5); }
 .bar { display: flex; justify-content: space-between; height: 76px; margin-top: 16px; flex: none; }
 .bar .item { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .circle { width: 52px; height: 52px; border-radius: 26px; border: 0; background: var(--surface); color: var(--text); display: flex; align-items: center; justify-content: center; padding: 0; }

@@ -70,6 +70,7 @@ if (LAUNCH_CHROME) {
   stopWatch = watchChrome();
   // Overlay Home/Indietro nelle pagine dei siti (si ricollega da solo se Chrome si riapre).
   stopOverlay = startOverlay((action) => {
+    if (action === "home") running.ctx.leaveSite();
     (action === "home" ? goHome() : goBack()).catch((e: Error) => console.error(`[overlay] ${action}: ${e.message}`));
   });
 }

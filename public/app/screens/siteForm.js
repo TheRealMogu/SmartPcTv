@@ -16,7 +16,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString("it-IT", { day: "numer
 /** Nuovo sito (senza id) o Modifica sito (con id). */
 export function siteFormScreen(params) {
   const editing = !!params.id;
-  let data = { name: "", url: "", dynamic: false, domainPattern: "", signature: "", fallbackUrls: [], referencePages: [], history: [], lastGoodUrl: null, lastResolvedAt: null, iconUrl: null };
+  let data = { name: "", url: "", dynamic: false, domainPattern: "", signature: "", fallbackUrls: [], referencePages: [], history: [], lastGoodUrl: null, lastResolvedAt: null, iconUrl: null, useSiteNav: false };
 
   const err = h("div", { class: "err" });
   const name = h("input", { type: "text", placeholder: "Nome del sito", autocomplete: "off", autocapitalize: "words", "aria-label": "Nome" });
@@ -24,6 +24,7 @@ export function siteFormScreen(params) {
   const prevIcon = h("div", { class: "icon big", style: { background: "#2E3440" } }, "?");
   const prevCap = h("div", { class: "cap" }, "Anteprima. L'icona vera arriva dopo il salvataggio, altrimenti resta la sigla.");
   const dyn = h("input", { type: "checkbox", "aria-label": "Dominio dinamico" });
+  const siteNav = h("input", { type: "checkbox", "aria-label": "Usa navigazione del sito" });
   const signature = h("input", { type: "text", placeholder: "Parole che compaiono nel sito", autocomplete: "off", autocapitalize: "none", spellcheck: "false", "aria-label": "Firma" });
   const pattern = h("input", { type: "text", placeholder: "nomesito\\.[a-z]{2,}", autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Schema del dominio" });
   const fallback = h("textarea", { rows: 3, placeholder: "Un indirizzo per riga", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Indirizzi di riserva" });
@@ -122,6 +123,7 @@ export function siteFormScreen(params) {
     name.value = data.name;
     url.value = data.url;
     dyn.checked = !!data.dynamic;
+    siteNav.checked = !!data.useSiteNav;
     signature.value = data.signature;
     pattern.value = data.domainPattern;
     if (data.domainPattern) pattern.dataset.touched = "1";
@@ -148,6 +150,7 @@ export function siteFormScreen(params) {
       name: name.value,
       url: url.value,
       dynamic: dyn.checked,
+      useSiteNav: siteNav.checked,
       signature: dyn.checked ? signature.value : "",
       domainPattern: dyn.checked ? pattern.value : "",
       fallbackUrls: dyn.checked ? lines(fallback.value) : [],
@@ -171,7 +174,8 @@ export function siteFormScreen(params) {
       "div",
       { class: "scroll" },
       h("div", { class: "preview" }, prevIcon, prevCap),
-      h("div", { class: "fields", style: { marginTop: "24px" } }, field("Nome", name), field("Indirizzo", url), h("div", { class: "field" }, h("label", { style: { flex: 1, width: "auto", color: "var(--text)" } }, "Dominio dinamico"), h("span", { class: "switch" }, dyn, h("i")))),
+      h("div", { class: "fields", style: { marginTop: "24px" } }, field("Nome", name), field("Indirizzo", url), h("div", { class: "field" }, h("label", { style: { flex: 1, width: "auto", color: "var(--text)" } }, "Dominio dinamico"), h("span", { class: "switch" }, dyn, h("i"))), h("div", { class: "field" }, h("label", { style: { flex: 1, width: "auto", color: "var(--text)" } }, "Usa navigazione del sito"), h("span", { class: "switch" }, siteNav, h("i")))),
+      h("div", { class: "note" }, "Per i siti con frecce e tasto OK propri (menu, player). Acceso: le frecce del telefono mandano i tasti freccia veri invece del focus di Salotto."),
       err,
       dynBox,
       addrBox,

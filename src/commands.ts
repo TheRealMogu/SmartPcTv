@@ -1,4 +1,5 @@
 import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
+import { DIRS, dpadMove, dpadOk, type Dir } from "./dpad.js";
 import type { Pointer, Button } from "./input.js";
 import { stepVolume } from "./volume.js";
 
@@ -13,10 +14,22 @@ export type Command =
   | { type: "text"; text: string }
   | { type: "key"; key: string }
   | { type: "volume"; delta: number }
-  | { type: "nav"; action: "home" | "back" };
+  | { type: "nav"; action: "home" | "back" }
+  | { type: "nav"; action: "dir"; dir: Dir }
+  | { type: "nav"; action: "ok" };
 
-/** Comandi frequenti (60 Hz): niente risposta, solo errori. */
+/** Comandi frequenti (60 Hz, o frecce tenute premute): niente risposta, solo errori. */
 export const SILENT = new Set(["move", "scroll"]);
+export const isSilent = (c: Command): boolean => SILENT.has(c.type) || (c.type === "nav" && c.action === "dir");
+
+/** Le frecce e OK si eseguono una dopo l'altra, nell'ordine in cui arrivano. */
+export const isOrdered = (c: Command): boolean => c.type === "text" || c.type === "key" || (c.type === "nav" && (c.action === "dir" || c.action === "ok"));
+
+/** Cosa serve ai comandi dal resto del server (sito aperto, navigazione propria del sito). */
+export interface ExecDeps {
+  /** Il sito aperto vuole le frecce vere invece del focus visivo? */
+  siteNav: () => boolean;
+}
 
 const MAX_TEXT = 500;
 
@@ -56,14 +69,17 @@ export function parseCommand(raw: unknown): Command | null {
       return delta === null || delta === 0 || Math.abs(delta) > 25 ? null : { type: "volume", delta };
     }
     case "nav":
-      return o.action === "home" || o.action === "back" ? { type: "nav", action: o.action } : null;
+      if (o.action === "home" || o.action === "back") return { type: "nav", action: o.action };
+      if (o.action === "ok") return { type: "nav", action: "ok" };
+      if (o.action === "dir" && typeof o.dir === "string" && (DIRS as readonly string[]).includes(o.dir)) return { type: "nav", action: "dir", dir: o.dir as Dir };
+      return null;
     default:
       return null;
   }
 }
 
 /** Esegue un comando. Ritorna dati extra per la risposta (es. il volume). */
-export async function execute(cmd: Command, pointer: Pointer): Promise<Record<string, unknown>> {
+export async function execute(cmd: Command, pointer: Pointer, deps: ExecDeps = { siteNav: () => false }): Promise<Record<string, unknown>> {
   switch (cmd.type) {
     case "move":
       pointer.move(cmd.dx, cmd.dy);
@@ -93,7 +109,9 @@ export async function execute(cmd: Command, pointer: Pointer): Promise<Record<st
       return await stepVolume(cmd.delta);
     case "nav":
       if (cmd.action === "home") await goHome();
-      else await goBack();
+      else if (cmd.action === "back") await goBack();
+      else if (cmd.action === "dir") await dpadMove(cmd.dir, deps.siteNav());
+      else await dpadOk(deps.siteNav());
       return {};
   }
 }

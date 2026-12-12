@@ -45,6 +45,13 @@ Comandi su `/ws` (JSON, campo `type`), provabili da terminale con `npm run send 
 
 Navigazione: `npm run home` e `npm run back` (`POST /api/nav/home` e `/api/nav/back`).
 
+## Tornare alla home dai siti
+
+- **Overlay**: nelle pagine dei siti, portando il cursore sul bordo superiore dello schermo compare una pillola con "Indietro" e "Home". Sparisce dopo 3 secondi (resta finché ci sei sopra) e funziona anche con un video a schermo intero. Non compare sulla home. I pulsanti usano un binding DevTools, non chiamate HTTP dalla pagina del sito.
+- Lo script dell'overlay (`src/overlay-inject.js`) viene letto all'avvio del server. Se lo modifichi, riavvia anche Chrome: le schede già aperte tengono la vecchia versione.
+- **Scorciatoia GNOME**: `npm run shortcut:apply` crea Ctrl+Alt+H, che porta Chrome sulla home (cambia tasto con `SALOTTO_HOME_KEY='<Super>F12'`). `npm run shortcut:restore` la toglie senza toccare le altre tue scorciatoie. Se il tasto è già usato lo script si ferma e lo dice.
+- Tessera "Aggiungi" sulla home: mostra "Si aggiunge dal telefono" (la gestione siti arriva in fase 4).
+
 Cursore grande (GNOME, reversibile): `npm run cursor:big` (salva il valore attuale e imposta 48), `npm run cursor:restore` (lo rimette). `scripts/cursor-size.sh status` mostra i valori.
 
 ## Dove stanno i dati

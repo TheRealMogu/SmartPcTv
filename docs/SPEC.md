@@ -70,6 +70,12 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
 - Clic su un'icona della home: apre il sito **nella stessa scheda** (via DevTools `Page.navigate`).
 - Pulsante **Home** del telefono: riporta la scheda su `/tv`.
 - Pulsante **Indietro**: `Alt+Freccia sinistra`.
+- **Overlay Home/Indietro nelle pagine dei siti**: una pillola scura in alto al centro con "Indietro" e "Home". Compare quando il cursore tocca il bordo superiore dello schermo e sparisce dopo 3 s (resta finché ci sono sopra). Funziona anche con un video a schermo intero.
+  - Iniettato da DevTools in ogni scheda e iframe (`Page.addScriptToEvaluateOnNewDocument`), registrato di nuovo a ogni riconnessione a Chrome. Non compare sulla home `/tv`. Gli iframe contano solo se riempiono lo schermo.
+  - Non rompe i siti: Shadow DOM chiuso, livello superiore del browser (`popover`, sopra anche al fullscreen), z-index massimo, nessuna dipendenza, solo API DOM (vale con CSP severe e Trusted Types). Il clic sulla pillola non arriva al sito.
+  - I pulsanti non fanno richieste HTTP dalla pagina: chiamano un binding DevTools (`Runtime.addBinding`) e il server esegue lo stesso codice di `POST /api/nav/home` e `/api/nav/back`. Così le API non devono accettare richieste da siti esterni.
+  - Limite: sulle pagine di errore di Chrome (sito irraggiungibile) lo script può non girare; restano il pulsante Home del telefono e la scorciatoia.
+- **Scorciatoia GNOME per la home** (Ctrl+Alt+H): `scripts/home-shortcut.sh apply|restore|status`, reversibile.
 - Ricordare l'ultimo sito aperto non serve in v1.
 
 ### 5.3 Mouse, scroll, tastiera
@@ -223,7 +229,7 @@ Progettata a 1920×1080 e scalata in proporzione (deve restare corretta anche a 
 - Barra in alto: a sinistra il nome (`Salotto`, 30 px, 600). A destra un pallino verde con "iPhone collegato" (26 px, secondario) e l'ora (34 px, 500).
 - Sotto: nome del sito in focus (64 px, 700, letter-spacing -0.03em) e il suo dominio (28 px, secondario).
 - Griglia: 5 colonne, gap 40 px. Tessera 288×180, raggio 22 px, nome sotto (28 px, centrato).
-- Ultima tessera sempre "Aggiungi": bordo tratteggiato 3 px, icona +.
+- Ultima tessera sempre "Aggiungi": bordo tratteggiato 3 px, icona +. Finché non c'è la gestione siti (fase 4), il clic mostra "Si aggiunge dal telefono".
 - **Focus** (cursore sopra la tessera): scala 1.08, ombra `0 28px 56px rgba(0,0,0,.65)`, anello bianco 4 px, nome in bianco e 600. Transizione 180 ms. Il titolo in alto segue la tessera in focus. Rispettare `prefers-reduced-motion`.
 - In basso, hint fisso: "Muovi il dito sul telefono · Tocca per aprire" (26 px, terziario).
 - Icone: favicon o apple-touch-icon del sito, ritagliate nella tessera. Se manca, monogramma (iniziali, 64 px, 600) su un colore scuro opaco. **Niente loghi disegnati a mano.**

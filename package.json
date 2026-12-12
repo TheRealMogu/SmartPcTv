@@ -1,0 +1,28 @@
+{
+  "name": "salotto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Salotto: home TV e telecomando da telefono per Chrome",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fontsource/inter": "^5.3.2",
+    "fastify": "^5.12.9",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

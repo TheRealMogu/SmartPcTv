@@ -65,6 +65,8 @@ function makeAddTile() {
   el.className = "tile add";
   el.type = "button";
   el.innerHTML = `<div class="art">${PLUS}</div><div class="label">Aggiungi</div>`;
+  // Finché non c'è la gestione siti (fase 4) dice dove si fa, invece di non reagire.
+  el.addEventListener("click", () => toast("Si aggiunge dal telefono"));
   return { el, name: "Aggiungi sito", domain: "Dal telefono, con Gestisci siti" };
 }
 

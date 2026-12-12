@@ -4,6 +4,7 @@ import type { Context } from "../context.js";
 import { fetchIcon, iconPathFor, removeIcon } from "../icons.js";
 import { summarizeSteps } from "../resolver.js";
 import { normalizeUrl, type Site } from "../sites.js";
+import { normalizeZoom, ZOOMS } from "../zoom.js";
 
 type Body = Record<string, unknown>;
 
@@ -26,6 +27,10 @@ function parseSite(b: Body, partial: boolean): { error: string } | { patch: Part
   }
   if (b.dynamic !== undefined) patch.dynamic = b.dynamic === true;
   if (b.useSiteNav !== undefined) patch.useSiteNav = b.useSiteNav === true ? true : undefined;
+  if (b.zoom !== undefined) {
+    if (typeof b.zoom !== "number" || !(ZOOMS as readonly number[]).includes(b.zoom)) return { error: "Zoom non valido" };
+    patch.zoom = b.zoom === 100 ? undefined : b.zoom;
+  }
   if (b.domainPattern !== undefined) {
     const p = str(b.domainPattern, 200) ?? "";
     try {
@@ -55,6 +60,7 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
     iconUrl: store.views().find((v) => v.id === s.id)?.iconUrl ?? null,
     dynamic: !!s.dynamic,
     useSiteNav: !!s.useSiteNav,
+    zoom: normalizeZoom(s.zoom),
     domainPattern: s.domainPattern ?? "",
     signature: s.signature ?? "",
     fallbackUrls: s.fallbackUrls ?? [],

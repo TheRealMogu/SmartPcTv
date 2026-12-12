@@ -5,6 +5,7 @@ import { ResolveCache, resolveDetailed, summarizeSteps, type Outcome, type Resol
 import type { Site, SiteStore } from "./sites.js";
 import type { TldStore } from "./tlds.js";
 import { webSearch } from "./websearch.js";
+import { applyZoom, normalizeZoom, stepZoom } from "./zoom.js";
 
 export function realResolverDeps(tlds: TldStore): ResolverDeps {
   const fetchPage: ResolverDeps["fetchPage"] = async (url, signal) => {
@@ -29,13 +30,39 @@ export class Opener {
   private ctl: AbortController | null = null;
   /** Ultimo sito aperto dalla home (serve alle frecce e allo zoom); null sulla home. */
   private currentId: string | null = null;
+  /** Il sito aperto o il suo zoom sono cambiati (serve a evidenziare il tasto rapido e il livello). */
+  onChanged: (() => void) | null = null;
 
   constructor(
     private readonly store: SiteStore,
     private readonly deps: ResolverDeps,
     private readonly hooks: OpenHooks,
     private readonly go: (url: string) => Promise<unknown> = navigate,
+    private readonly zoom: (percent: number) => Promise<unknown> = applyZoom,
   ) {}
+
+  /** Zoom del sito aperto (100 se nessuno). */
+  currentZoom(): number {
+    return normalizeZoom(this.current()?.zoom);
+  }
+
+  /** Tasti + e −: cambia lo zoom del sito aperto e lo ricorda. Ritorna il nuovo livello o null se la TV è sulla home. */
+  async adjustZoom(dir: 1 | -1): Promise<number | null> {
+    const site = this.current();
+    if (!site) return null;
+    const next = stepZoom(this.currentZoom(), dir);
+    if (next !== this.currentZoom()) await this.store.update(site.id, { zoom: next === 100 ? undefined : next });
+    await this.zoom(next);
+    this.onChanged?.();
+    return next;
+  }
+
+  /** Dopo aver aperto un sito: applica il suo zoom (un sito a 100 toglie quello del precedente). */
+  private async opened(site: Site): Promise<void> {
+    this.currentId = site.id;
+    await this.zoom(normalizeZoom(site.zoom)).catch(() => {});
+    this.onChanged?.();
+  }
 
   current(): Site | undefined {
     return this.currentId ? this.store.get(this.currentId) : undefined;
@@ -43,7 +70,11 @@ export class Opener {
 
   /** La scheda è tornata alla home della TV. */
   leaveSite(): void {
+    if (this.currentId === null) return;
     this.currentId = null;
+    // La home della TV torna sempre al 100%.
+    void Promise.resolve(this.zoom(100)).catch(() => {});
+    this.onChanged?.();
   }
 
   /** Annulla una ricerca in corso (Indietro o Home dal telefono). */
@@ -57,19 +88,19 @@ export class Opener {
     this.cancel();
     if (!site.dynamic) {
       await this.go(site.url);
-      this.currentId = site.id;
+      await this.opened(site);
       return { ok: true };
     }
     const cached = this.cache.get(site.id);
     if (cached) {
       await this.go(cached);
-      this.currentId = site.id;
+      await this.opened(site);
       return { ok: true };
     }
     const o = await this.resolve(site);
     if (!o.resolved) return { ok: false, detail: summarizeSteps(o.steps) || undefined };
     await this.go(o.resolved.url);
-    this.currentId = site.id;
+    await this.opened(site);
     return { ok: true };
   }
 

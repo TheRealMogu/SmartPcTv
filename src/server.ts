@@ -105,7 +105,9 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         phoneConnected: phones().length > 0,
         pairedPhones: seed.devices.phones().length,
         qrPrompt: seed.devices.qrPrompt(),
-        settings: { sensitivity: s.sensitivity },
+        settings: { sensitivity: s.sensitivity, quickKeys: s.quickKeys },
+        currentSiteId: opener.current()?.id ?? null,
+        currentZoom: opener.currentZoom(),
         background: s.background,
         address: l ? `${l.ip}:${port}` : null,
       });
@@ -115,6 +117,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     },
     isOnline: (id) => [...conns].some((c) => c.authed && c.deviceId === id),
   };
+
+  opener.onChanged = () => ctx.pushState();
 
   // --- controllo di accesso
   const PUBLIC_POST = new Set(["/api/pair", "/api/pair/local"]); // hanno controlli propri
@@ -254,7 +258,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   app.get("/api/settings", async () => seed.settings.get());
   app.put("/api/settings", async (req) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background) });
+    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background), quickKeys: body.quickKeys });
     ctx.pushState();
     return next;
   });
@@ -344,6 +348,18 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         } catch (e) {
           console.error(`[open] ${site.name}: ${(e as Error).message}`);
           reply({ type: "error", message: "Non riesco ad aprire il sito" });
+        }
+        return;
+      }
+      case "zoom": {
+        const dir = msg.dir === 1 ? 1 : msg.dir === -1 ? -1 : 0;
+        if (!dir) return;
+        try {
+          const percent = await opener.adjustZoom(dir);
+          reply({ type: "result", cmd: "zoom", ok: percent !== null, ...(percent !== null ? { percent } : { message: "Nessun sito aperto" }) });
+        } catch (e) {
+          console.error(`[zoom] ${(e as Error).message}`);
+          reply({ type: "result", cmd: "zoom", ok: false, message: "Zoom non riuscito" });
         }
         return;
       }

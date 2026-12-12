@@ -22,6 +22,8 @@ export interface Site {
   lastResolvedAt?: string;
   /** Frecce: usa la navigazione del sito (tasti freccia veri) invece del focus visivo di Salotto. */
   useSiteNav?: boolean;
+  /** Zoom della pagina in percentuale (100-200); assente = 100. */
+  zoom?: number;
 }
 
 export interface HistoryEntry {

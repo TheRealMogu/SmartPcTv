@@ -60,6 +60,21 @@ input, textarea { font-family: inherit; -webkit-user-select: text; user-select: 
 .pad.touching { background: #222225; }
 .area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .area > .pad { margin-top: 12px; }
+.segrow { margin-top: 12px; display: flex; gap: 8px; align-items: center; flex: none; }
+.segrow .seg { margin-top: 0; flex: 1; }
+.zoom { display: flex; align-items: center; background: var(--surface); border-radius: 14px; height: 46px; padding: 3px; flex: none; }
+.zoom[hidden] { display: none; }
+.zb { width: 44px; height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--text); font-size: 22px; font-weight: 600; }
+.zb:active { background: #3A3A3C; }
+.zv { min-width: 46px; text-align: center; font-size: 14px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.quick { flex: none; margin-top: 12px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0 4px; }
+.quick[hidden] { display: none; }
+.quick::-webkit-scrollbar { display: none; }
+.qk { flex: none; width: 72px; border: 0; background: transparent; color: var(--text-2); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0; scroll-snap-align: start; border-radius: 16px; }
+.qk .icon.q { width: 56px; height: 56px; border-radius: 28px; font-size: 20px; color: #fff; }
+.qk .qn { font-size: 11px; line-height: 14px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qk.on { color: var(--text); }
+.qk.on .icon.q { box-shadow: 0 0 0 3px var(--bg, #0B0B0D), 0 0 0 5px #fff; }
 .seg { margin-top: 12px; display: flex; padding: 3px; border-radius: 14px; background: var(--surface); flex: none; }
 .seg-b { flex: 1; height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--text-2); font-size: 15px; font-weight: 600; }
 .seg-b.on { background: #3A3A3C; color: var(--text); }
@@ -108,6 +123,7 @@ input, textarea { font-family: inherit; -webkit-user-select: text; user-select: 
 .field:first-child { border-top: 0; }
 .field label { width: 90px; flex: none; font-size: 15px; color: var(--text-2); }
 .field input, .field textarea { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--text); font-size: 17px; padding: 0; outline: none; }
+.field select { min-height: 44px; border: 0; background: transparent; color: var(--text-2); font-size: 17px; font-family: inherit; text-align: right; direction: rtl; padding: 0; outline: none; }
 .field textarea { padding: 12px 0; resize: none; line-height: 22px; }
 .field.col { flex-direction: column; align-items: stretch; padding: 10px 16px; gap: 2px; }
 .field.col label { width: auto; }

@@ -3,6 +3,17 @@ import { go } from "../js/router.js";
 import { on, send, sendWait, store } from "../js/net.js";
 import { createTrackpad } from "../js/trackpad.js";
 import { createDpad } from "../js/dpad.js";
+import { iconEl } from "./sites.js";
+
+export const ZOOMS = [100, 125, 150, 175, 200];
+
+/** Siti da mostrare nella riga dei tasti rapidi: stesso ordine della home, filtrati dalle impostazioni. */
+export function quickSites(state) {
+  const qk = state?.settings?.quickKeys ?? { enabled: true, ids: null };
+  if (!qk.enabled) return [];
+  const all = state?.sites ?? [];
+  return qk.ids ? all.filter((x) => qk.ids.includes(x.id)) : all;
+}
 
 const MODE_KEY = "salotto.padMode";
 
@@ -44,6 +55,38 @@ export function trackpadScreen() {
   );
   const tp = createTrackpad(pad);
   const dpad = createDpad();
+
+  // Riga dei tasti rapidi: scorre in orizzontale, stesso modo di aprire dei siti della home.
+  const quick = h("div", { class: "quick", role: "toolbar", "aria-label": "Siti" });
+  const drawQuick = () => {
+    const st = store.state;
+    const sites = quickSites(st);
+    quick.hidden = sites.length === 0;
+    quick.replaceChildren(
+      ...sites.map((x) => {
+        const b = h(
+          "button",
+          { class: "qk" + (x.id === st?.currentSiteId ? " on" : ""), type: "button", "aria-label": x.name, "aria-current": x.id === st?.currentSiteId ? "true" : null, onclick: () => send({ type: "open", id: x.id }) },
+          iconEl(x, "icon q"),
+          h("div", { class: "qn" }, x.name),
+        );
+        return b;
+      }),
+    );
+  };
+
+  // Zoom del sito aperto: appare solo quando la TV è su un sito.
+  const zoomVal = h("span", { class: "zv" }, "100%");
+  const zoomBtn = (label, dir, sign) => h("button", { class: "zb", type: "button", "aria-label": label, onclick: () => send({ type: "zoom", dir }) }, sign);
+  const zoomBox = h("div", { class: "zoom", hidden: true }, zoomBtn("Riduci zoom", -1, "−"), zoomVal, zoomBtn("Ingrandisci zoom", 1, "+"));
+  const drawZoom = () => {
+    const st = store.state;
+    zoomBox.hidden = !st?.currentSiteId;
+    zoomVal.textContent = `${st?.currentZoom ?? 100}%`;
+  };
+  drawQuick();
+  drawZoom();
+  const offQuick = on("state", () => { drawQuick(); drawZoom(); });
   const offState = on("state", (s) => tp.setSensitivity(s.settings?.sensitivity ?? 5));
 
   // Selettore Trackpad | Frecce: la scelta resta salvata sul telefono.
@@ -73,7 +116,8 @@ export function trackpadScreen() {
       status.el,
       h("button", { class: "round", "aria-label": "Impostazioni", onclick: () => go("settings") }, icon("grid", 22)),
     ),
-    seg,
+    h("div", { class: "segrow" }, seg, zoomBox),
+    quick,
     area,
     h(
       "div",
@@ -92,6 +136,7 @@ export function trackpadScreen() {
       dpad.destroy();
       status.destroy();
       offState();
+      offQuick();
     },
   };
 }

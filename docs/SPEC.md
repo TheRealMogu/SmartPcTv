@@ -89,6 +89,10 @@ Scelta consigliata, da confermare dopo il punto 3:
 
 ### 5.4 Trackpad dal telefono
 
+**Tasti rapidi.** Nella schermata Trackpad, sotto il selettore, una riga scorrevole in orizzontale con i siti nello stesso ordine della home: tonda da 56 px con sigla o icona e nome sotto. Un tocco manda `open` con l'id (stessa logica della home, domini dinamici compresi); il sito aperto è evidenziato con un anello bianco (lo stato del server porta `currentSiteId`). In *Impostazioni → Tasti rapidi* si nasconde la riga o si scelgono i siti (predefinito: tutti; `settings.json` → `quickKeys {enabled, ids|null}`, `null` = tutti, anche quelli aggiunti dopo).
+
+**Zoom.** Ogni sito ha il campo *Zoom* (100/125/150/175/200 %, `zoom` in `sites.json`, assente = 100). Metodo: `Emulation.setDeviceMetricsOverride` con finestra logica `W/f × H/f` e `deviceScaleFactor = dpr·f` (f = zoom/100), misurando la finestra reale a ogni applicazione. Il layout reagisce come con Ctrl+più (media query, `vw`), senza toccare il profilo di Chrome né i tasti; verificato su Chromium reale. Si applica dopo ogni apertura dalla home (un sito a 100 % toglie lo zoom del precedente) ed è tolto quando si torna alla home. I tasti **−/+** accanto al selettore (visibili solo con un sito aperto) cambiano il livello (messaggio `zoom` con `dir` ±1) e lo salvano per quel sito. Limite: se la finestra cambia dimensione con lo zoom attivo, il nuovo livello si ricalcola al prossimo tocco di −/+ o alla prossima apertura.
+
 **Modalità Frecce.** Comandi `nav` con `action: "dir"` (`dir`: up/down/left/right) e `action: "ok"`. Uno script iniettato con `Page.addScriptToEvaluateOnNewDocument` (stesso meccanismo del pulsante Home, solo frame principale, nome della funzione casuale a ogni avvio) sceglie l'elemento cliccabile più vicino nella direzione richiesta (a, button, [role=button], [tabindex], cursor:pointer; scartati nascosti e minuscoli), lo evidenzia con un bordo bianco da 4 px e una leggera scala e lo porta in vista. Il focus parte dal centro visibile. OK restituisce le coordinate e il server fa il clic con `Input.dispatchMouseEvent`. Senza candidati le frecce scorrono la pagina. Il bordo sparisce al primo movimento del mouse. Per sito c'è l'interruttore **Usa navigazione del sito**: le frecce e OK diventano tasti reali (`Input.dispatchKeyEvent`) e lo script non interviene.
 
 
@@ -257,9 +261,11 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 - Trackpad: occupa tutto lo spazio libero, superficie `#1C1C1E`, raggio 28 px, bordo 1 px. In basso tre righe di aiuto (14 px): "Un dito: muovi il cursore", "Tocca: clic", "Due dita: scorri la pagina".
 - Barra in basso, 5 pulsanti tondi da 52 px con etichetta da 11 px: Indietro, Home, **Tastiera** (colore accento), Vol −, Vol +.
 
+- Sotto il selettore: **riga dei tasti rapidi** (5.4) e, accanto al selettore, il gruppo zoom − 125 % + quando un sito è aperto.
+
 **Schermata Impostazioni**
 
-- Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Trackpad**, **Dispositivi** (5.5), **Sistema**.
+- Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Trackpad**, **Tasti rapidi**, **Dispositivi** (5.5), **Sistema**.
 - **Sul PC** (`/app`): la stessa app, con contenuto centrato di larghezza massima 560 px e barra Home in alto. Mouse e tastiera: Tab/Maiusc+Tab scorrono i controlli (focus con contorno bianco 3 px), Invio conferma un modulo, Esc chiude il foglio aperto o torna indietro. I siti si riordinano trascinando la maniglia col mouse o con le frecce su/giù quando la maniglia ha il focus.
 - **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, elenco dei dispositivi abbinati (5.5).
 

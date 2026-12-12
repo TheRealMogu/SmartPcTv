@@ -11,7 +11,9 @@
     "start": "tsx src/main.ts",
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "home": "curl -fsS -X POST http://127.0.0.1:${SALOTTO_PORT:-3000}/api/nav/home && echo",
+    "back": "curl -fsS -X POST http://127.0.0.1:${SALOTTO_PORT:-3000}/api/nav/back && echo"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

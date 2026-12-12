@@ -133,3 +133,18 @@ export async function navigate(url: string): Promise<void> {
 export function goHome(): Promise<void> {
   return navigate(TV_URL);
 }
+
+/**
+ * Indietro di una pagina nella cronologia della scheda.
+ * Ritorna false se non c'è una pagina precedente.
+ */
+export async function goBack(): Promise<boolean> {
+  const h = (await cdp("Page.getNavigationHistory")) as {
+    currentIndex: number;
+    entries: Array<{ id: number }>;
+  };
+  const prev = h.entries[h.currentIndex - 1];
+  if (!prev) return false;
+  await cdp("Page.navigateToHistoryEntry", { entryId: prev.id });
+  return true;
+}

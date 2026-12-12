@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HOST, PORT } from "./config.js";
-import { navigate } from "./chrome.js";
+import { goBack, goHome, navigate } from "./chrome.js";
 import type { SiteStore } from "./sites.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,6 +27,26 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
 
   app.get("/tv", (_req, reply) => reply.sendFile("tv/index.html"));
   app.get("/api/sites", async () => store.views());
+
+  // --- Navigazione (la usa il telefono dalla fase 3) ---
+  // Solo da loopback e mai da una pagina web di un altro sito (Origin).
+  // Dalla fase 3 servirà anche il token.
+  const nav = (action: () => Promise<unknown>) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const local = req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::1";
+    const origin = req.headers.origin;
+    if (!local || (origin !== undefined && !ALLOWED_ORIGINS.has(origin))) {
+      return reply.code(403).send({ ok: false, error: "non ammesso" });
+    }
+    try {
+      await action();
+      return { ok: true };
+    } catch (e) {
+      console.error(`[nav] ${(e as Error).message}`);
+      return reply.code(502).send({ ok: false, error: "Chrome non risponde" });
+    }
+  };
+  app.post("/api/nav/home", nav(goHome));
+  app.post("/api/nav/back", nav(goBack));
 
   // --- WebSocket: home TV (e, dalla fase 3, telefono) ---
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });

@@ -1,0 +1,30 @@
+import { connect, on, readTokenFromHash, store, standalone } from "./net.js";
+import { register, reset } from "./router.js";
+import { setupKeepAwake } from "./wake.js";
+import { trackpadScreen } from "../screens/trackpad.js";
+import { keyboardScreen } from "../screens/keyboard.js";
+import { settingsScreen } from "../screens/settings.js";
+import { padSettingsScreen } from "../screens/padSettings.js";
+import { systemScreen } from "../screens/system.js";
+import { pairScreen } from "../screens/pair.js";
+
+register("trackpad", trackpadScreen);
+register("keyboard", keyboardScreen);
+register("settings", settingsScreen);
+register("padSettings", padSettingsScreen);
+register("system", systemScreen);
+register("pair", pairScreen);
+
+// Il QR porta il codice nel frammento dell'indirizzo.
+const fromQr = readTokenFromHash();
+if (fromQr && standalone()) history.replaceState(null, "", location.pathname);
+
+on("auth-failed", () => reset("pair", { error: store.everConnected ? "Il codice è cambiato: inquadra di nuovo il QR sulla TV." : "" }));
+
+if (store.token) {
+  reset("trackpad");
+  connect();
+} else {
+  reset("pair");
+}
+setupKeepAwake();

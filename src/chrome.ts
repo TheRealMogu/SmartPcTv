@@ -253,3 +253,26 @@ export async function pressKey(name: string): Promise<void> {
   await cdp("Input.dispatchKeyEvent", { ...base, type: k.text ? "keyDown" : "rawKeyDown", ...(k.text ? { text: k.text } : {}) });
   await cdp("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
 }
+
+/** Chiude il Chrome dedicato (porta 9222) in modo ordinato, così salva cookie e sessione. */
+export async function quitChrome(): Promise<void> {
+  try {
+    const v = await getJson<{ webSocketDebuggerUrl: string }>("/json/version");
+    const ws = new WebSocket(v.webSocketDebuggerUrl);
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        ws.terminate();
+        resolve();
+      };
+      const t = setTimeout(done, 3000);
+      ws.once("open", () => ws.send(JSON.stringify({ id: 1, method: "Browser.close" })));
+      ws.once("close", () => {
+        clearTimeout(t);
+        resolve();
+      });
+      ws.once("error", done);
+    });
+  } catch {
+    /* già chiuso */
+  }
+}

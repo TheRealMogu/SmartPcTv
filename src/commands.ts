@@ -1,4 +1,4 @@
-import { KEYS, insertText, pressKey } from "./chrome.js";
+import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
 import type { Pointer, Button } from "./input.js";
 import { stepVolume } from "./volume.js";
 
@@ -12,7 +12,8 @@ export type Command =
   | { type: "scroll"; dx: number; dy: number }
   | { type: "text"; text: string }
   | { type: "key"; key: string }
-  | { type: "volume"; delta: number };
+  | { type: "volume"; delta: number }
+  | { type: "nav"; action: "home" | "back" };
 
 /** Comandi frequenti (60 Hz): niente risposta, solo errori. */
 export const SILENT = new Set(["move", "scroll"]);
@@ -54,6 +55,8 @@ export function parseCommand(raw: unknown): Command | null {
       const delta = num(o.delta, 5);
       return delta === null || delta === 0 || Math.abs(delta) > 25 ? null : { type: "volume", delta };
     }
+    case "nav":
+      return o.action === "home" || o.action === "back" ? { type: "nav", action: o.action } : null;
     default:
       return null;
   }
@@ -88,5 +91,9 @@ export async function execute(cmd: Command, pointer: Pointer): Promise<Record<st
       return {};
     case "volume":
       return await stepVolume(cmd.delta);
+    case "nav":
+      if (cmd.action === "home") await goHome();
+      else await goBack();
+      return {};
   }
 }

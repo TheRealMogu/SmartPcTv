@@ -1,18 +1,38 @@
-import { HOST, PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
+import { PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
 import { SiteStore } from "./sites.js";
+import { SettingsStore, AuthStore } from "./settings.js";
+import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
-import { ensureChrome, goBack, goHome, watchChrome } from "./chrome.js";
+import { ensureChrome, goBack, goHome, quitChrome, watchChrome } from "./chrome.js";
 import { startOverlay } from "./overlay.js";
 
 const store = new SiteStore();
 await store.load();
+const settings = new SettingsStore();
+await settings.load();
+const auth = new AuthStore();
+await auth.load();
 console.log(`[sites] ${store.list().length} siti da ${SITES_FILE}`);
-
-const { close } = await buildServer(store);
-console.log(`[server] http://${HOST}:${PORT}/tv`);
 
 let stopWatch = () => {};
 let stopOverlay = () => {};
+let closing = false;
+let running: Awaited<ReturnType<typeof buildServer>>;
+
+/** Esce da Salotto: ferma server e riavvio automatico, chiude il Chrome dedicato. Il PC resta acceso. */
+const quit = async () => {
+  if (closing) return;
+  closing = true;
+  stopWatch();
+  stopOverlay();
+  if (LAUNCH_CHROME) await quitChrome();
+  await running.close();
+  process.exit(0);
+};
+
+running = await buildServer({ store, settings, auth, port: PORT, lan: lanInfo, quit });
+console.log(`[server] http://127.0.0.1:${PORT}/tv`);
+
 if (LAUNCH_CHROME) {
   await ensureChrome();
   stopWatch = watchChrome();
@@ -22,11 +42,5 @@ if (LAUNCH_CHROME) {
   });
 }
 
-const shutdown = async () => {
-  stopWatch();
-  stopOverlay();
-  await close();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => void quit());
+process.on("SIGTERM", () => void quit());

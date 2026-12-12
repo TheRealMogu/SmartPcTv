@@ -109,6 +109,20 @@ function connect() {
     if (msg.type === "state") {
       render(msg.sites);
       setPhone(msg.phoneConnected);
+      // Primo avvio: finché nessun telefono si è collegato, la TV mostra il QR da sola.
+      if (!msg.paired && !autoShown) {
+        autoShown = true;
+        openPairing();
+      } else if (msg.phoneConnected && !wasConnected && modalKind === "pairing") {
+        closeModal();
+        toast("iPhone collegato");
+      }
+      wasConnected = msg.phoneConnected;
+    } else if (msg.type === "pairing-changed") {
+      if (modalKind === "pairing" || !autoShown) {
+        autoShown = true;
+        openPairing();
+      }
     } else if (msg.type === "notice" || msg.type === "error") {
       toast(msg.message);
     }
@@ -119,3 +133,137 @@ function connect() {
   };
 }
 connect();
+
+
+// --- Finestre: collegamento telefono, alimentazione, conferme ---
+const modal = $("modal");
+let modalKind = null;
+let autoShown = false;
+let wasConnected = false;
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+function closeModal() {
+  modal.hidden = true;
+  modal.replaceChildren();
+  modalKind = null;
+}
+
+function showModal(kind, panel, focusEl) {
+  modalKind = kind;
+  modal.replaceChildren(panel);
+  modal.hidden = false;
+  (focusEl ?? panel.querySelector("button"))?.focus();
+}
+
+modal.addEventListener("click", (e) => {
+  if (e.target === modal) closeModal();
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !modal.hidden) closeModal();
+});
+
+async function openPairing() {
+  let p;
+  try {
+    p = await (await fetch("/api/pairing")).json();
+  } catch {
+    toast("Non riesco a leggere il codice di collegamento");
+    return;
+  }
+  const panel = el("div", "panel");
+  panel.append(el("h2", null, "Collega il telefono"));
+  panel.append(el("div", "sub", "Il telefono e il mini PC devono essere sulla stessa rete Wi-Fi."));
+  const row = el("div", "pairing");
+  const qr = el("div", p.qrSvg ? "qr" : "qr empty");
+  if (p.qrSvg) {
+    // SVG generato dal nostro server: si legge come immagine, senza eseguire nulla.
+    const img = document.createElement("img");
+    img.alt = "QR code di collegamento";
+    img.style.cssText = "width:100%;height:100%;display:block";
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.qrSvg);
+    qr.append(img);
+  } else {
+    qr.textContent = "Nessuna rete trovata";
+  }
+  const steps = el("ol", "steps");
+  const li = (html) => {
+    const x = el("li");
+    for (const part of html) x.append(typeof part === "string" ? document.createTextNode(part) : part);
+    return x;
+  };
+  const b = (t) => el("b", null, t);
+  steps.append(
+    li(["1. Inquadra il QR con la ", b("fotocamera"), " dell'iPhone."]),
+    li(["2. Apri il link e scegli ", b("Condividi, Aggiungi a Home"), "."]),
+  );
+  if (p.address) {
+    const a = el("div");
+    a.append(el("div", "sub", "Oppure scrivi nel browser"), el("div", "addr", p.address), el("div", "sub", "e inserisci il codice"), el("div", "code", p.code));
+    steps.append(a);
+  }
+  row.append(qr, steps);
+  const actions = el("div", "actions");
+  const close = el("button", "btn primary", "Chiudi");
+  close.type = "button";
+  close.addEventListener("click", closeModal);
+  actions.append(close);
+  panel.append(row, actions);
+  showModal("pairing", panel, close);
+}
+
+function confirmPower(action) {
+  const text = {
+    quit: ["Uscire da Salotto?", "Si chiude solo l'applicazione. Il PC resta acceso.", "Esci", "primary"],
+    suspend: ["Sospendere il mini PC?", "Il PC si addormenta. Lo riaccendi dal telefono.", "Sospendi", "primary"],
+    poweroff: ["Spegnere il PC?", "Per riaccenderlo serve il tasto fisico.", "Spegni", "danger"],
+  }[action];
+  const panel = el("div", "panel");
+  panel.append(el("h2", null, text[0]), el("div", "sub", text[1]));
+  const actions = el("div", "actions");
+  const cancel = el("button", "btn", "Annulla");
+  const ok = el("button", "btn " + text[3], text[2]);
+  cancel.type = ok.type = "button";
+  cancel.addEventListener("click", closeModal);
+  ok.addEventListener("click", () => {
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "power", action }));
+    closeModal();
+    toast(action === "quit" ? "Chiudo Salotto…" : action === "suspend" ? "Sospendo il PC…" : "Spengo il PC…");
+  });
+  actions.append(cancel, ok);
+  panel.append(actions);
+  showModal("confirm", panel, cancel);
+}
+
+function openPower() {
+  const panel = el("div", "panel");
+  panel.append(el("h2", null, "Alimentazione"));
+  const menu = el("div", "menu");
+  const item = (action, title, desc, danger) => {
+    const b = el("button", "item" + (danger ? " danger" : ""));
+    b.type = "button";
+    b.append(el("span", "t", title), el("span", "d", desc));
+    b.addEventListener("click", () => confirmPower(action));
+    return b;
+  };
+  menu.append(
+    item("suspend", "Sospendi", "Il PC si addormenta, lo riaccendi dal telefono"),
+    item("quit", "Esci da Salotto", "Chiude solo l'applicazione, il PC resta acceso"),
+    item("poweroff", "Spegni il PC", "Spegne il computer. Per riaccenderlo serve il tasto fisico", true),
+  );
+  const actions = el("div", "actions");
+  const close = el("button", "btn", "Chiudi");
+  close.type = "button";
+  close.addEventListener("click", closeModal);
+  actions.append(close);
+  panel.append(menu, actions);
+  showModal("power", panel, menu.firstChild);
+}
+
+$("btn-settings").addEventListener("click", openPairing);
+$("btn-power").addEventListener("click", openPower);

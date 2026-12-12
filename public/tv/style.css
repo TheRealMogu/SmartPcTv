@@ -31,7 +31,7 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
   transform-origin: center;
 }
 
-.bar { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; }
+.bar { display: flex; align-items: center; justify-content: space-between; height: 52px; flex: none; }
 .brand { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
 .status { display: flex; align-items: center; gap: 28px; }
 .phone { display: flex; align-items: center; gap: 12px; font-size: 26px; color: var(--text-2); }
@@ -82,6 +82,49 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
 }
 .toast.show { opacity: 1; }
 
+/* Ingranaggio e alimentazione */
+.tools { display: flex; align-items: center; gap: 16px; }
+.round {
+  all: unset; box-sizing: border-box; width: 52px; height: 52px; border-radius: 26px; background: var(--surface);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.round svg { width: 26px; height: 26px; fill: none; stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.round:hover, .round:focus-visible { transform: scale(1.12); box-shadow: 0 0 0 4px var(--text); }
+
+/* Finestre (collegamento, alimentazione, conferme) */
+.modal { position: absolute; inset: 0; z-index: 20; background: rgba(11, 11, 13, .86); display: flex; align-items: center; justify-content: center; }
+.modal[hidden] { display: none; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 32px; padding: 56px 64px; min-width: 760px; max-width: 1320px; }
+.panel h2 { margin: 0; font-size: 48px; line-height: 56px; font-weight: 700; letter-spacing: -0.03em; }
+.panel .sub { margin-top: 12px; font-size: 28px; line-height: 36px; color: var(--text-2); }
+.pairing { display: flex; gap: 64px; margin-top: 40px; align-items: center; }
+.qr { width: 380px; height: 380px; flex: none; border-radius: 24px; background: #fff; padding: 20px; box-sizing: border-box; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.qr.empty { display: flex; align-items: center; justify-content: center; font-size: 28px; color: #0B0B0D; text-align: center; }
+.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 20px; font-size: 28px; line-height: 38px; color: var(--text-2); }
+.steps b { color: var(--text); font-weight: 600; }
+.addr { margin-top: 8px; font-size: 40px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.code { font-size: 30px; font-weight: 500; letter-spacing: .06em; color: var(--text); font-variant-numeric: tabular-nums; }
+.actions { margin-top: 40px; display: flex; gap: 20px; justify-content: flex-end; }
+.btn {
+  all: unset; box-sizing: border-box; min-width: 220px; height: 72px; padding: 0 36px; border-radius: 22px;
+  background: var(--border); color: var(--text); font-size: 28px; font-weight: 600; text-align: center;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.danger { background: var(--destructive); color: #0B0B0D; }
+.btn:hover, .btn:focus-visible { transform: scale(1.05); box-shadow: 0 0 0 4px var(--text); }
+.menu { margin-top: 36px; display: flex; flex-direction: column; border-radius: 24px; background: var(--bg); overflow: hidden; }
+.menu .item { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 112px; padding: 0 36px; cursor: pointer; border-top: 1px solid var(--border); }
+.menu .item:first-child { border-top: 0; }
+.menu .item .t { font-size: 34px; font-weight: 600; }
+.menu .item .d { font-size: 24px; color: var(--text-2); }
+.menu .item.danger .t { color: var(--destructive); }
+.menu .item:hover, .menu .item:focus-visible { background: var(--border); }
+
 @media (prefers-reduced-motion: reduce) {
+  .round, .btn { transition: none; }
   .art, .label, .toast { transition: none; }
 }

@@ -7,7 +7,7 @@ Smart TV fai da te: home stile Apple TV sul mini PC Debian, controllata dall'iPh
 
 ## Stato
 
-Fase 1 (server e home): fatta. Mancano input (fase 2), app telefono (3), gestione siti e domini dinamici (4), rifinitura e avvio automatico (5).
+Fasi 1 (server e home) e 2 (input): fatte. Mancano app telefono (3), gestione siti e domini dinamici (4), rifinitura e avvio automatico (5).
 
 ## Avvio
 
@@ -19,6 +19,29 @@ npm start
 Avvia il server su `http://127.0.0.1:3000` (solo loopback finché non c'è il token, fase 3) e apre Chrome a schermo intero sulla home `/tv`, con il profilo dedicato `~/.config/salotto/chrome-profile`. Il tuo profilo di tutti i giorni (`~/.config/google-chrome`) non viene usato.
 
 Se Chrome dedicato è già aperto lo riusa. Se lo chiudi, il server lo riapre sulla home entro pochi secondi. Ferma tutto con Ctrl+C nel terminale (Chrome resta aperto).
+
+## Input (fase 2)
+
+Prerequisiti, una tantum: `ydotool` da `trixie-backports`, regola udev `uaccess` su `/dev/uinput` (`/etc/udev/rules.d/70-salotto-uinput.rules`) e il servizio utente del pacchetto `ydotool.service` attivo (`systemctl --user enable --now ydotool.service`). Il demone usa il socket `$XDG_RUNTIME_DIR/.ydotool_socket` (permessi 0600). Nessun gruppo `input`.
+
+Il cursore è quello vero del sistema (uinput). Il server parla col demone tramite `scripts/uinput-bridge.py` (Node non sa usare socket unix a datagrammi). Testo e tasti passano da DevTools (`Input.insertText`, `Input.dispatchKeyEvent`), il volume da `wpctl`.
+
+Comandi su `/ws` (JSON, campo `type`), provabili da terminale con `npm run send -- <comando>`:
+
+| Comando | Esempio | Effetto |
+|---|---|---|
+| `move` | `npm run send -- move 100 0` | cursore relativo, pixel |
+| `click` | `npm run send -- click` / `click right` | clic sinistro / destro |
+| `dblclick` | `npm run send -- dblclick` | doppio clic |
+| `drag` | `npm run send -- drag 200 0` | premi, muovi a passi, rilascia |
+| `scroll` | `npm run send -- scroll 0 3` | tacche rotellina (positivo = pagina in basso, anche frazioni) |
+| `text` | `npm run send -- text "perché è già"` | scrive nel campo attivo |
+| `key` | `npm run send -- key Enter` | Enter, Backspace, Tab, Escape, Delete, Space, frecce, Home, End, PageUp, PageDown |
+| `volume` | `npm run send -- volume -5` | passi del 5% (default +5), tetto 100% |
+
+Navigazione: `npm run home` e `npm run back` (`POST /api/nav/home` e `/api/nav/back`).
+
+Cursore grande (GNOME, reversibile): `npm run cursor:big` (salva il valore attuale e imposta 48), `npm run cursor:restore` (lo rimette). `scripts/cursor-size.sh status` mostra i valori.
 
 ## Dove stanno i dati
 

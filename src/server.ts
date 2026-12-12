@@ -83,6 +83,10 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
         }
         return;
       }
+      if (msg.type !== "open") {
+        send(ws, { type: "error", message: "Comando non valido" });
+        return;
+      }
       if (msg.type === "open" && typeof msg.id === "string") {
         // L'indirizzo lo decide il server dall'id: il client non manda mai URL.
         const site = store.get(msg.id);

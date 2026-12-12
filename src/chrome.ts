@@ -276,3 +276,10 @@ export async function quitChrome(): Promise<void> {
     /* già chiuso */
   }
 }
+
+/** Porta Chrome in primo piano sulla home (secondo avvio dell'applicazione). */
+export async function focusHome(launch: boolean): Promise<void> {
+  if (launch) await ensureChrome();
+  await goHome();
+  await cdp("Page.bringToFront").catch(() => {});
+}

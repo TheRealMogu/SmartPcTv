@@ -164,7 +164,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 
 **Istanza unica**
 
-- Lock file in `$XDG_RUNTIME_DIR/salotto.lock` con il pid. Se il pid è vivo, un secondo avvio non apre un secondo server né un secondo Chrome: porta in primo piano la scheda esistente (DevTools `Target.activateTarget`) e la riporta sulla home. Se il pid non esiste più, il lock è vecchio e si ignora.
+- Lock file in `$XDG_RUNTIME_DIR/salotto.lock` con il pid. Se il pid è vivo, un secondo avvio non apre un secondo server né un secondo Chrome: chiama `POST /api/focus` (solo da loopback) sull'istanza esistente, che porta Chrome in primo piano (`Page.bringToFront`) e lo riporta sulla home. Se il pid non esiste più, il lock è vecchio e si ignora.
 - Chrome dedicato: se la porta 9222 risponde, si riusa sempre quello (già in 5.1).
 
 **Sospendi (dal telefono)**

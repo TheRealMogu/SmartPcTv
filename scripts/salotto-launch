@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Avvia Salotto, o se c'è già lo porta in primo piano (istanza unica).
+# Lo usano l'icona nel menu, l'avvio automatico e il terminale.
+set -euo pipefail
+DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+PORT=${SALOTTO_PORT:-3000}
+
+# Già in esecuzione: il server riporta Chrome in primo piano sulla home.
+if curl -fsS -m 3 -X POST "http://127.0.0.1:$PORT/api/focus" >/dev/null 2>&1; then
+  exit 0
+fi
+
+# Servizio utente installato da install.sh: parte con l'ambiente grafico della sessione.
+if systemctl --user cat salotto.service >/dev/null 2>&1; then
+  systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null || true
+  exec systemctl --user start salotto.service
+fi
+
+cd "$DIR"
+exec npm start

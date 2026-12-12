@@ -18,7 +18,16 @@
     "cursor:big": "scripts/cursor-size.sh big",
     "cursor:restore": "scripts/cursor-size.sh restore",
     "shortcut:apply": "scripts/home-shortcut.sh apply",
-    "shortcut:restore": "scripts/home-shortcut.sh restore"
+    "shortcut:restore": "scripts/home-shortcut.sh restore",
+    "launch": "scripts/salotto-launch",
+    "install:app": "./install.sh",
+    "power:apply": "scripts/power-setup.sh apply",
+    "power:restore": "scripts/power-setup.sh restore",
+    "power:status": "scripts/power-setup.sh status",
+    "wol:apply": "scripts/wol-setup.sh apply",
+    "wol:restore": "scripts/wol-setup.sh restore",
+    "wol:status": "scripts/wol-setup.sh status",
+    "icons": "python3 scripts/make-icons.py public/app"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

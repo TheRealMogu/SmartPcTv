@@ -1,73 +1,98 @@
-# SmartPcTv (Salotto)
+# Salotto
 
-Smart TV fai da te: home stile Apple TV sul mini PC Debian, controllata dall'iPhone (trackpad e tastiera), con Chrome e i miei adblocker.
+Smart TV fai da te: una home stile Apple TV sul mini PC Debian (GNOME su Wayland), controllata dall'iPhone come trackpad e tastiera. I siti si aprono in un vero Chrome con un profilo dedicato, dove restano i tuoi adblocker. Tutto gira in locale.
 
-- `docs/SPEC.md`: specifica completa (architettura, design, fasi, criteri di accettazione).
-- `design/mockup/`: mockup delle schermate (home TV e quattro schermate del telefono), sorgenti `.dc.html` con `canvas.json` come indice.
+- `docs/SPEC.md`: specifica. `docs/ROADMAP.md`: idee per dopo la v1.
+- `design/mockup/`: mockup delle schermate.
 
-## Stato
+## Installazione
 
-Fasi 1 (server e home) e 2 (input): fatte. Mancano app telefono (3), gestione siti e domini dinamici (4), rifinitura e avvio automatico (5).
+Prerequisiti, una volta sola (richiedono `sudo`, quindi li fai tu):
 
-## Avvio
+| Cosa | Perché |
+|---|---|
+| Node.js 20 o più, Google Chrome (`google-chrome-stable`) | il server e il browser |
+| `ydotool` da `trixie-backports`, servizio utente `systemctl --user enable --now ydotool.service` | muovere il cursore e cliccare su Wayland |
+| regola udev `uaccess` su `/dev/uinput` (`/etc/udev/rules.d/70-salotto-uinput.rules`) | `ydotoold` crea il dispositivo senza essere root. Nessun gruppo `input` |
+| `wpctl` (PipeWire) | volume |
+
+Poi:
 
 ```
-npm install
-npm start
+./install.sh
 ```
 
-Avvia il server su `http://127.0.0.1:3000` (solo loopback finché non c'è il token, fase 3) e apre Chrome a schermo intero sulla home `/tv`, con il profilo dedicato `~/.config/salotto/chrome-profile`. Il tuo profilo di tutti i giorni (`~/.config/google-chrome`) non viene usato.
+Installa le dipendenze, mette **Salotto** nel menu delle applicazioni (e una copia sulla Scrivania, se c'è), crea il servizio utente `salotto.service` e l'avvio automatico al login. È ripetibile: puoi rilanciarlo dopo ogni aggiornamento. `./install.sh --no-autostart` salta l'avvio automatico, `./install.sh --uninstall` toglie tutto (i dati restano).
 
-Chrome parte sempre con `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa, non con quella del portachiavi GNOME. Così i login restano validi anche se il portachiavi è bloccato (login automatico, avvio da servizio) o cambia stato tra un avvio e l'altro; con il portachiavi Chrome usa chiavi diverse nei due casi e i login salvati con una non si leggono con l'altra. Contro: la cifratura è debole (stessa chiave per tutti), quindi non salvare nel profilo dedicato password che non vuoi esporre ad altri programmi del tuo utente.
+Gli adblocker li installi tu, una volta, nel Chrome dedicato (si apre da Salotto): lo store delle estensioni funziona normalmente e restano nel profilo `~/.config/salotto/chrome-profile`. Il tuo Chrome di tutti i giorni non viene toccato.
 
-**Passaggio al flag:** i cookie creati prima, con il portachiavi, non sono leggibili e vanno rifatti (login di nuovo nei servizi). Le estensioni restano. Una copia dei vecchi file è in `~/.config/salotto/backup-prima-di-password-store-basic/`.
+## Uso
 
-Se Chrome dedicato è già aperto lo riusa. Se lo chiudi, il server lo riapre sulla home entro pochi secondi. Ferma tutto con Ctrl+C nel terminale (Chrome resta aperto).
+- **Avvio**: icona Salotto nel menu, oppure `npm run launch`, oppure `npm start` per vedere i messaggi nel terminale. Chrome si apre a schermo intero sulla home. Un secondo avvio non apre nulla di nuovo: porta in primo piano la home.
+- **Collegare l'iPhone**: sulla TV compare da sola una finestra con un QR (o tocca l'ingranaggio in alto a destra). Inquadralo con la fotocamera, apri il link e scegli *Condividi → Aggiungi a Home*: da quel momento usi l'icona Salotto. Se il QR non va, scrivi l'indirizzo mostrato in Safari e inserisci il codice di 20 caratteri.
+- **Trackpad**: un dito muove il cursore, tocco = clic, due dita scorrono, tocco con due dita = clic destro, doppio tocco = doppio clic, doppio tocco e trascina = trascinamento. In basso: Indietro, Home, Tastiera, Vol−, Vol+. La sensibilità si regola in *Impostazioni → Trackpad*.
+- **Tastiera**: scrivi nel campo del telefono, il testo compare subito nella pagina; *Invia* preme Invio.
+- **Siti** (*Impostazioni → I miei siti*): aggiungi, rinomina, cambia indirizzo, trascina per riordinare, rimuovi. La home sulla TV si aggiorna subito. Le stesse schermate si aprono anche dal PC su `http://127.0.0.1:3000/` (da questo computer non serve il codice).
+- **Siti che cambiano dominio**: nel sito attiva *Dominio dinamico* e scrivi la **firma** (parole che compaiono nella pagina vera). Al clic Salotto verifica l'ultimo indirizzo, poi lo storico, gli indirizzi di riserva, le pagine di riferimento e infine prova tutte le estensioni dell'elenco IANA (DNS, poi connessione sulla porta 443, poi pagina e firma). Non apre mai un indirizzo se la firma non combacia. Indietro o Home dal telefono annullano la ricerca. In *Modifica sito → Indirizzi* vedi lo storico e puoi premere *Cerca ora*.
+- **Sfondo** (*Impostazioni → Sfondo*): tinte, oppure una foto dell'iPhone (ridimensionata e ricodificata sul telefono, senza posizione né altri metadati), con sfocatura e oscuramento. L'oscuramento non scende sotto il minimo che garantisce il contrasto 4.5:1 con il testo. L'anteprima si vede in tempo reale sulla TV.
+- **Alimentazione**: dall'icona sulla TV (accanto all'ingranaggio) o da *Impostazioni → Sistema*. *Esci da Salotto* chiude solo l'applicazione (server e Chrome dedicato), il PC resta acceso. *Sospendi* e *Spegni il PC* chiedono conferma e usano `systemctl`.
+- **Tornare alla home dai siti**: pulsante Home sul telefono, pillola Home/Indietro che compare toccando il bordo alto dello schermo (anche nei video a schermo intero), oppure `npm run shortcut:apply` per la scorciatoia Ctrl+Alt+H.
 
-## Input (fase 2)
+## Sicurezza
 
-Prerequisiti, una tantum: `ydotool` da `trixie-backports`, regola udev `uaccess` su `/dev/uinput` (`/etc/udev/rules.d/70-salotto-uinput.rules`) e il servizio utente del pacchetto `ydotool.service` attivo (`systemctl --user enable --now ydotool.service`). Il demone usa il socket `$XDG_RUNTIME_DIR/.ydotool_socket` (permessi 0600). Nessun gruppo `input`.
+Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (mai su `0.0.0.0`). Dal PC (loopback) non serve il codice; da qualunque altro indirizzo ogni richiesta e ogni WebSocket richiedono il **codice di collegamento** (20 caratteri), insieme ai controlli su `Host` e `Origin`. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto. Il codice sta in `~/.config/salotto/auth.json` (permessi 0600) ed è nel QR dopo il `#`, quindi non viaggia nelle richieste.
 
-Il cursore è quello vero del sistema (uinput). Il server parla col demone tramite `scripts/uinput-bridge.py` (Node non sa usare socket unix a datagrammi). Testo e tasti passano da DevTools (`Input.insertText`, `Input.dispatchKeyEvent`), il volume da `wpctl`.
+**Rigenerare il codice**: *Impostazioni → Sistema → Rigenerare il codice* (i telefoni collegati vengono scollegati e sulla TV ricompare il QR). Oppure cancella `~/.config/salotto/auth.json` e riavvia Salotto.
 
-Comandi su `/ws` (JSON, campo `type`), provabili da terminale con `npm run send -- <comando>`:
+La connessione è HTTP in rete locale (niente HTTPS): va bene su una rete di casa fidata. Per lo stesso motivo il blocco dello schermo del telefono con Wake Lock può non essere disponibile: l'app prova comunque a tenere lo schermo acceso con un ripiego.
 
-| Comando | Esempio | Effetto |
-|---|---|---|
-| `move` | `npm run send -- move 100 0` | cursore relativo, pixel |
-| `click` | `npm run send -- click` / `click right` | clic sinistro / destro |
-| `dblclick` | `npm run send -- dblclick` | doppio clic |
-| `drag` | `npm run send -- drag 200 0` | premi, muovi a passi, rilascia |
-| `scroll` | `npm run send -- scroll 0 3` | tacche rotellina (positivo = pagina in basso, anche frazioni) |
-| `text` | `npm run send -- text "perché è già"` | scrive nel campo attivo |
-| `key` | `npm run send -- key Enter` | Enter, Backspace, Tab, Escape, Delete, Space, frecce, Home, End, PageUp, PageDown |
-| `volume` | `npm run send -- volume -5` | passi del 5% (default +5), tetto 100% |
+## Funzioni del sistema (facoltative, reversibili)
 
-Navigazione: `npm run home` e `npm run back` (`POST /api/nav/home` e `/api/nav/back`).
+Ognuna salva il valore di prima e lo rimette con `restore`.
 
-## Tornare alla home dai siti
+| Comando | Effetto |
+|---|---|
+| `npm run cursor:big` / `cursor:restore` | cursore grande (48) per vederlo dal divano |
+| `npm run shortcut:apply` / `shortcut:restore` | scorciatoia GNOME Ctrl+Alt+H per la home |
+| `npm run power:apply` / `power:restore` / `power:status` | niente blocco schermo al risveglio dalla sospensione |
+| `npm run wol:apply` / `wol:restore` / `wol:status` | Wake-on-LAN permanente (`magic`) sul profilo via cavo di NetworkManager |
 
-- **Overlay**: nelle pagine dei siti, portando il cursore sul bordo superiore dello schermo compare una pillola con "Indietro" e "Home". Sparisce dopo 3 secondi (resta finché ci sei sopra) e funziona anche con un video a schermo intero. Non compare sulla home. I pulsanti usano un binding DevTools, non chiamate HTTP dalla pagina del sito.
-- Lo script dell'overlay (`src/overlay-inject.js`) viene letto all'avvio del server. Se lo modifichi, riavvia anche Chrome: le schede già aperte tengono la vecchia versione.
-- **Scorciatoia GNOME**: `npm run shortcut:apply` crea Ctrl+Alt+H, che porta Chrome sulla home (cambia tasto con `SALOTTO_HOME_KEY='<Super>F12'`). `npm run shortcut:restore` la toglie senza toccare le altre tue scorciatoie. Se il tasto è già usato lo script si ferma e lo dice.
-- Tessera "Aggiungi" sulla home: mostra "Si aggiunge dal telefono" (la gestione siti arriva in fase 4).
+**Sospendere e risvegliare**: dopo *Sospendi* il telefono mostra "Riconnessione…". Per risvegliare il PC serve Wake-on-LAN: una PWA non può inviare il pacchetto, quindi serve un'app Wake-on-LAN sul telefono o la funzione del router. *Impostazioni → Sistema* mostra indirizzo, MAC e broadcast da inserire (con *Copia*). Va aperta una volta prima di sospendere: l'app ricorda gli ultimi valori. Requisiti: cavo Ethernet, "Wake on LAN" attivo nel BIOS/UEFI, `npm run wol:apply` e poi riavvio (o ricollega il cavo) perché il valore valga.
 
-Cursore grande (GNOME, reversibile): `npm run cursor:big` (salva il valore attuale e imposta 48), `npm run cursor:restore` (lo rimette). `scripts/cursor-size.sh status` mostra i valori.
+**Login automatico** (solo se vuoi che dopo un riavvio il PC arrivi da solo alla home; non serve per la sospensione): in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<tuo utente>`. Richiede `sudo`, quindi non lo fa nessuno script. Chi ha accesso fisico al PC trova la sessione aperta.
 
-## Dove stanno i dati
+Se NetworkManager non gestisce la scheda, in alternativa un file `/etc/systemd/network/50-wol.link` con `[Match]` sul `MACAddress` e `[Link]` con `WakeOnLan=magic`.
 
-- Siti: `~/.config/salotto/sites.json` (creato al primo avvio con i siti di prova; modificabile a mano, il server lo legge all'avvio).
-- Profilo Chrome dedicato: `~/.config/salotto/chrome-profile`.
+## Dati
+
+Tutto in `~/.config/salotto/`:
+
+- `sites.json`: i siti (con storico degli indirizzi per quelli dinamici), scrittura atomica.
+- `settings.json`: sensibilità e sfondo. `background.jpg`: foto di sfondo.
+- `auth.json`: codice di collegamento. `icons/`: icone dei siti. `tlds.txt`: elenco IANA (aggiornato ogni 30 giorni).
+- `chrome-profile/`: profilo Chrome dedicato.
+
+Chrome parte sempre con `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non con quella del portachiavi GNOME, così i login restano validi qualunque sia lo stato del portachiavi. Contro: cifratura debole, non salvare nel profilo dedicato password che non vuoi esporre ad altri programmi del tuo utente.
+
+## Aggiornare
+
+```
+git pull
+./install.sh
+systemctl --user restart salotto.service    # oppure Esci da Salotto e riaprilo dall'icona
+```
 
 ## Variabili d'ambiente (prove e sviluppo)
 
 | Variabile | Effetto |
 |---|---|
-| `SALOTTO_DIR` | cartella dati alternativa (siti e profilo Chrome) |
+| `SALOTTO_DIR` | cartella dati alternativa |
 | `SALOTTO_PORT` | porta del server (default 3000) |
 | `SALOTTO_NO_CHROME=1` | avvia solo il server |
 | `SALOTTO_CHROME` | eseguibile di Chrome (default `google-chrome-stable`) |
+| `SALOTTO_LAN_IP` | indirizzo di rete da usare per il QR, se ne trova uno sbagliato |
+| `SALOTTO_SEARCH_URL` | pagina di ricerca web per i domini dinamici (usa `{q}`) |
 
 ## Sviluppo
 
-`npm run typecheck`, `npm test`.
+`npm run typecheck`, `npm test`. L'app del telefono è JavaScript semplice in `public/app/`, la home TV in `public/tv/`: nessun passaggio di build. Le icone della PWA si rigenerano con `npm run icons`.

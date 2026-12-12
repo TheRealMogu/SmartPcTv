@@ -5,7 +5,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyStatic from "@fastify/static";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HOST } from "./config.js";
-import { goBack, goHome } from "./chrome.js";
+import { focusHome, goBack, goHome } from "./chrome.js";
+import { LAUNCH_CHROME } from "./config.js";
 import { SILENT, execute, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { Pointer } from "./input.js";
@@ -143,6 +144,15 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   };
   app.post("/api/nav/home", nav(async () => (opener.cancel(), goHome())));
   app.post("/api/nav/back", nav(async () => (opener.cancel(), goBack())));
+
+  // Secondo avvio dell'applicazione: porta Chrome in primo piano, non apre nulla di nuovo.
+  app.post("/api/focus", async (req, reply) => {
+    if (!loopbackOnly(req, reply)) return;
+    return nav(async () => {
+      opener.cancel();
+      if (LAUNCH_CHROME) await focusHome(true);
+    })(req, reply);
+  });
 
   // --- collegamento (solo dalla TV / da loopback: il codice non esce mai dal PC se non nel QR)
   const loopbackOnly = (req: FastifyRequest, reply: FastifyReply): boolean => {

@@ -289,3 +289,32 @@ test("icone: formato dai byte, link dichiarati, niente SVG", () => {
   const html = '<link rel="icon" href="/f.ico"><link rel="apple-touch-icon" sizes="180x180" href="/a.png"><link rel="icon" href="/x.svg">';
   assert.deepEqual(iconLinks(html, "https://s.it/"), ["https://s.it/a.png", "https://s.it/f.ico"]);
 });
+
+// --- istanza unica
+import { acquireLock } from "../src/instance.js";
+import { spawn } from "node:child_process";
+
+test("lock: il secondo prende atto del primo; lock vecchio si ignora; release libera", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lock-"));
+  const f = join(dir, "salotto.lock");
+  const a = await acquireLock(f, 999_999_001);
+  assert.ok(a.ok);
+  // finto "salotto" vivo: un processo che ha "salotto" nella riga di comando
+  const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", "salotto"], { stdio: "ignore" });
+  try {
+    await writeFile(f, String(child.pid));
+    const b = await acquireLock(f, process.pid);
+    assert.deepEqual(b.ok, false);
+    assert.equal(!b.ok && b.pid, child.pid);
+  } finally {
+    child.kill();
+  }
+  await new Promise((r) => setTimeout(r, 100));
+  await writeFile(f, "999999999"); // pid inesistente
+  const c = await acquireLock(f, process.pid);
+  assert.ok(c.ok, "lock vecchio ignorato");
+  if (c.ok) await c.release();
+  const d = await acquireLock(f, process.pid);
+  assert.ok(d.ok, "dopo release si può riprendere");
+  if (d.ok) await d.release();
+});

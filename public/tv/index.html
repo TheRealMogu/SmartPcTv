@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salotto</title>
+<link rel="stylesheet" href="/tv/style.css">
+</head>
+<body>
+<div id="stage">
+  <header class="bar">
+    <div class="brand">Salotto</div>
+    <div class="status">
+      <div class="phone"><span id="phone-dot" class="dot"></span><span id="phone-text">Nessun telefono collegato</span></div>
+      <div id="clock" class="clock">--:--</div>
+    </div>
+  </header>
+
+  <section class="focus" aria-live="polite">
+    <h1 id="focus-name"></h1>
+    <div id="focus-domain"></div>
+  </section>
+
+  <main id="scroller" class="scroller">
+    <div id="grid" class="grid"></div>
+  </main>
+
+  <div class="hint">Muovi il dito sul telefono · Tocca per aprire</div>
+  <div id="toast" class="toast" role="status"></div>
+</div>
+<script type="module" src="/tv/app.js"></script>
+</body>
+</html>

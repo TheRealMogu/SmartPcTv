@@ -1,0 +1,87 @@
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(/fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url(/fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(/fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(/fonts/inter-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+  --accent: #0071E3;
+  --bg: #0B0B0D;
+  --surface: #1C1C1E;
+  --border: #2C2C2E;
+  --text: #F5F5F7;
+  --text-2: #98989F;
+  --text-3: #8E8E93;
+  --success: #30D158;
+  --destructive: #FF6961;
+  --dashed: #48484A;
+  --scale: 1;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-serif; }
+
+/* Progettata a 1920x1080, scalata in proporzione (--scale la imposta app.js). */
+#stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1920px; height: 1080px;
+  padding: 64px 160px 0;
+  display: flex; flex-direction: column;
+  transform: translate(-50%, -50%) scale(var(--scale));
+  transform-origin: center;
+}
+
+.bar { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; }
+.brand { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.status { display: flex; align-items: center; gap: 28px; }
+.phone { display: flex; align-items: center; gap: 12px; font-size: 26px; color: var(--text-2); }
+.dot { width: 12px; height: 12px; border-radius: 6px; background: var(--text-3); }
+.dot.on { background: var(--success); }
+.clock { font-size: 34px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.focus { margin-top: 48px; display: flex; flex-direction: column; gap: 8px; flex: none; }
+.focus h1 { margin: 0; font-size: 64px; line-height: 68px; font-weight: 700; letter-spacing: -0.03em; height: 68px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#focus-domain { font-size: 28px; line-height: 34px; height: 34px; color: var(--text-2); }
+
+/*
+ * Area griglia: due righe visibili. Il padding lascia spazio a scala, anello
+ * e ombra del focus senza farli tagliare; il margine negativo lo compensa.
+ */
+.scroller {
+  margin: 32px -40px 0;
+  padding: 24px 40px 40px;
+  height: 540px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 40px; }
+
+.tile { all: unset; display: flex; flex-direction: column; gap: 14px; cursor: pointer; }
+.art {
+  position: relative; height: 180px; border-radius: 22px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 64px; font-weight: 600; letter-spacing: -0.02em;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.art img { width: 100%; height: 100%; object-fit: cover; }
+.label { font-size: 28px; line-height: 34px; text-align: center; color: var(--text-2); transition: color 180ms ease; }
+.tile.focused .art { transform: scale(1.08); box-shadow: 0 28px 56px rgba(0,0,0,.65), 0 0 0 4px var(--text); }
+.tile.focused .label { color: #fff; font-weight: 600; }
+.tile.add .art { border: 3px dashed var(--dashed); }
+.tile.add .art svg { width: 56px; height: 56px; stroke: var(--text-2); }
+.tile.focused.add .art { box-shadow: 0 28px 56px rgba(0,0,0,.65), 0 0 0 4px var(--text); }
+
+.hint { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-size: 26px; line-height: 32px; color: var(--text-3); }
+
+.toast {
+  position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%);
+  padding: 16px 32px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border);
+  font-size: 28px; opacity: 0; transition: opacity 180ms ease; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .art, .label, .toast { transition: none; }
+}

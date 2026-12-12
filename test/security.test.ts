@@ -302,7 +302,7 @@ test("rete: il server ascolta solo su 127.0.0.1 (e sull'IP della LAN se c'è), C
   const routes = (await readdir(new URL("../src/routes", import.meta.url))).map((f) => `routes/${f}`);
   for (const f of [...files, ...routes]) {
     const code = await readFile(new URL(`../src/${f}`, import.meta.url), "utf8");
-    assert.ok(!/0\.0\.0\.0|"::"|host:\s*"::/.test(code.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")), `${f}: nessun bind su tutte le interfacce`);
+    assert.ok(!/listen\([^)]*(?<![\d.])0\.0\.0\.0(?![\d.])|listen\([^)]*"::"|host:\s*"(0\.0\.0\.0|::)"/.test(code.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")), `${f}: nessun bind su tutte le interfacce`);
   }
   const chrome = await readFile(new URL("../src/chrome.ts", import.meta.url), "utf8");
   assert.match(chrome, /--remote-debugging-address=\$\{DEBUG_HOST\}/);
@@ -315,9 +315,9 @@ test("processi: solo argomenti in elenco, mai una shell", async () => {
   for (const f of files) {
     const code = (await readFile(new URL(`../src/${f}`, import.meta.url), "utf8")).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
     assert.ok(!/\bshell\s*:\s*true/.test(code), `${f}: shell: true`);
-    assert.ok(!/\b(exec|execSync|spawnSync)\s*\(/.test(code.replace(/execFile\w*\s*\(/g, "")), `${f}: exec con stringa di comando`);
-    for (const m of code.matchAll(/\b(spawn|execFile)\s*\(\s*([^,]+),\s*(\[|[a-zA-Z_])/g)) {
-      assert.ok(m[3] === "[" || /args/.test(m[3]!), `${f}: ${m[0]} deve avere un elenco di argomenti`);
+    assert.ok(!/(?<![.\w])(exec|execSync|spawnSync)\s*\(/.test(code.replace(/execFile\w*\s*\(/g, "")), `${f}: exec con stringa di comando`);
+    for (const m of code.matchAll(/\b(spawn|execFile)\s*\(\s*([^,]+),\s*(\[|\w+)/g)) {
+      assert.ok(m[3] === "[" || /args/i.test(m[3]!), `${f}: ${m[0]} deve avere un elenco di argomenti`);
     }
   }
 });

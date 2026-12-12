@@ -534,3 +534,9 @@ test("sicurezza: il token non compare in nessuna risposta di errore né nelle in
   assert.equal(wrong.status, 401);
   assert.ok(!JSON.stringify(wrong.body).includes("x".repeat(43)));
 });
+
+test("sicurezza: il socket di ascolto è su 127.0.0.1, non su tutte le interfacce", () => {
+  const a = running.app.server.address() as { address: string; port: number };
+  assert.equal(a.address, "127.0.0.1");
+  assert.equal(a.port, port);
+});

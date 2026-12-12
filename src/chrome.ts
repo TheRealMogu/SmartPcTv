@@ -100,28 +100,86 @@ async function pageTarget(): Promise<Target> {
   return tab;
 }
 
-/** Una chiamata DevTools sulla scheda principale. */
-export async function cdp(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
-  const tab = await pageTarget();
-  const ws = new WebSocket(tab.webSocketDebuggerUrl!);
-  return await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      ws.terminate();
-      reject(new Error(`${method}: timeout`));
-    }, 5_000);
-    const done = (fn: () => void) => {
-      clearTimeout(timer);
-      ws.close();
-      fn();
-    };
-    ws.on("open", () => ws.send(JSON.stringify({ id: 1, method, params })));
+interface Pending {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/**
+ * Connessione DevTools persistente alla scheda principale: testo e tasti
+ * arrivano a raffica, riaprire un WebSocket a ogni carattere sarebbe lento.
+ * Si riconnette da sola se la scheda o Chrome si chiudono.
+ */
+class Session {
+  private ws: WebSocket | null = null;
+  private connecting: Promise<WebSocket> | null = null;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
+
+  private async connect(): Promise<WebSocket> {
+    const tab = await pageTarget();
+    const ws = new WebSocket(tab.webSocketDebuggerUrl!);
+    await new Promise<void>((resolve, reject) => {
+      ws.once("open", () => resolve());
+      ws.once("error", reject);
+    });
     ws.on("message", (raw) => {
       const msg = JSON.parse(raw.toString()) as { id?: number; result?: unknown; error?: { message: string } };
-      if (msg.id !== 1) return;
-      done(() => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
+      if (msg.id === undefined) return;
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      clearTimeout(p.timer);
+      if (msg.error) p.reject(new Error(msg.error.message));
+      else p.resolve(msg.result);
     });
-    ws.on("error", (e) => done(() => reject(e)));
-  });
+    ws.on("close", () => {
+      if (this.ws === ws) this.ws = null;
+      for (const [id, p] of this.pending) {
+        clearTimeout(p.timer);
+        p.reject(new Error("scheda chiusa"));
+        this.pending.delete(id);
+      }
+    });
+    ws.on("error", () => {});
+    this.ws = ws;
+    return ws;
+  }
+
+  private async socket(): Promise<WebSocket> {
+    if (this.ws?.readyState === WebSocket.OPEN) return this.ws;
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+
+  async call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const ws = await this.socket();
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method}: timeout`));
+      }, 5_000);
+      this.pending.set(id, { resolve, reject, timer });
+      ws.send(JSON.stringify({ id, method, params }), (err) => {
+        if (err) {
+          this.pending.delete(id);
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+    });
+  }
+}
+
+const session = new Session();
+
+/** Una chiamata DevTools sulla scheda principale. */
+export function cdp(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+  return session.call(method, params);
 }
 
 /** Apre l'indirizzo nella stessa scheda (SPEC 5.2). */
@@ -147,4 +205,47 @@ export async function goBack(): Promise<boolean> {
   if (!prev) return false;
   await cdp("Page.navigateToHistoryEntry", { entryId: prev.id });
   return true;
+}
+
+/** Testo (anche accenti e Unicode) nel campo attivo della scheda. */
+export async function insertText(text: string): Promise<void> {
+  await cdp("Input.insertText", { text });
+}
+
+interface KeyDef {
+  key: string;
+  code: string;
+  vk: number;
+  text?: string;
+}
+
+export const KEYS: Record<string, KeyDef> = {
+  Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
+  Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
+  Tab: { key: "Tab", code: "Tab", vk: 9 },
+  Escape: { key: "Escape", code: "Escape", vk: 27 },
+  Delete: { key: "Delete", code: "Delete", vk: 46 },
+  Space: { key: " ", code: "Space", vk: 32, text: " " },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  Home: { key: "Home", code: "Home", vk: 36 },
+  End: { key: "End", code: "End", vk: 35 },
+  PageUp: { key: "PageUp", code: "PageUp", vk: 33 },
+  PageDown: { key: "PageDown", code: "PageDown", vk: 34 },
+};
+
+/** Tasto speciale sulla scheda attiva (pressione e rilascio). */
+export async function pressKey(name: string): Promise<void> {
+  const k = KEYS[name];
+  if (!k) throw new Error(`tasto sconosciuto: ${name}`);
+  const base = {
+    key: k.key,
+    code: k.code,
+    windowsVirtualKeyCode: k.vk,
+    nativeVirtualKeyCode: k.vk,
+  };
+  await cdp("Input.dispatchKeyEvent", { ...base, type: k.text ? "keyDown" : "rawKeyDown", ...(k.text ? { text: k.text } : {}) });
+  await cdp("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
 }

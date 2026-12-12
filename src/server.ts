@@ -6,6 +6,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { HOST, PORT } from "./config.js";
 import { goBack, goHome, navigate } from "./chrome.js";
 import type { SiteStore } from "./sites.js";
+import { SILENT, execute, parseCommand } from "./commands.js";
+import { Pointer } from "./input.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
@@ -13,10 +15,12 @@ const FONTS_DIR = join(ROOT, "node_modules", "@fontsource", "inter", "files");
 
 /** Host ammessi: blocca il DNS rebinding finché non c'è il token. */
 const ALLOWED_HOSTS = new Set([`${HOST}:${PORT}`, `localhost:${PORT}`]);
+const isLoopback = (a?: string) => a === "127.0.0.1" || a === "::1";
 const ALLOWED_ORIGINS = new Set([`http://${HOST}:${PORT}`, `http://localhost:${PORT}`]);
 
 export async function buildServer(store: SiteStore): Promise<{ app: FastifyInstance; close: () => Promise<void> }> {
   const app = Fastify({ logger: false });
+  const pointer = new Pointer();
 
   app.addHook("onRequest", async (req, reply) => {
     if (!ALLOWED_HOSTS.has(req.headers.host ?? "")) return reply.code(421).send("Host non ammesso");
@@ -32,7 +36,7 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
   // Solo da loopback e mai da una pagina web di un altro sito (Origin).
   // Dalla fase 3 servirà anche il token.
   const nav = (action: () => Promise<unknown>) => async (req: FastifyRequest, reply: FastifyReply) => {
-    const local = req.socket.remoteAddress === "127.0.0.1" || req.socket.remoteAddress === "::1";
+    const local = isLoopback(req.socket.remoteAddress);
     const origin = req.headers.origin;
     if (!local || (origin !== undefined && !ALLOWED_ORIGINS.has(origin))) {
       return reply.code(403).send({ ok: false, error: "non ammesso" });
@@ -68,6 +72,17 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
       } catch {
         return;
       }
+      const cmd = parseCommand(msg);
+      if (cmd) {
+        try {
+          const extra = await execute(cmd, pointer);
+          if (!SILENT.has(cmd.type)) send(ws, { type: "result", cmd: cmd.type, ok: true, ...extra });
+        } catch (e) {
+          console.error(`[cmd] ${cmd.type}: ${(e as Error).message}`);
+          send(ws, { type: "result", cmd: cmd.type, ok: false, message: "Comando non riuscito" });
+        }
+        return;
+      }
       if (msg.type === "open" && typeof msg.id === "string") {
         // L'indirizzo lo decide il server dall'id: il client non manda mai URL.
         const site = store.get(msg.id);
@@ -85,7 +100,8 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
   app.server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
     const okHost = ALLOWED_HOSTS.has(req.headers.host ?? "");
-    const okOrigin = ALLOWED_ORIGINS.has(req.headers.origin ?? "");
+    // I browser mandano sempre Origin; gli script locali no (e arrivano da loopback).
+    const okOrigin = req.headers.origin === undefined ? isLoopback(req.socket.remoteAddress) : ALLOWED_ORIGINS.has(req.headers.origin);
     if (url.pathname !== "/ws" || !okHost || !okOrigin) {
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       socket.destroy();
@@ -101,6 +117,7 @@ export async function buildServer(store: SiteStore): Promise<{ app: FastifyInsta
     close: async () => {
       for (const ws of clients) ws.terminate();
       wss.close();
+      pointer.close();
       await app.close();
     },
   };

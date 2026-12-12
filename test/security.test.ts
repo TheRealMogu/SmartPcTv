@@ -321,3 +321,17 @@ test("processi: solo argomenti in elenco, mai una shell", async () => {
     }
   }
 });
+
+test("fsutil: tante scritture insieme sullo stesso file non si pestano i piedi (ultima vince, nessun .tmp)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "salotto-sec-"));
+  try {
+    const f = join(dir, "d.json");
+    await Promise.all(Array.from({ length: 60 }, (_, i) => atomicWrite(f, JSON.stringify({ i }))));
+    assert.deepEqual(JSON.parse(await readFile(f, "utf8")), { i: 59 });
+    const { readdir } = await import("node:fs/promises");
+    assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith(".tmp")), []);
+    assert.equal((await stat(f)).mode & 0o777, 0o600);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

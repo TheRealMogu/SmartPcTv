@@ -232,10 +232,13 @@ L'accento deve stare in una sola variabile CSS. Testo bianco su accento: rapport
 Progettata a 1920×1080 e scalata in proporzione (deve restare corretta anche a 4K).
 
 - Margini: 160 px ai lati, 64 px sopra. Nulla nel 5% esterno dello schermo.
-- Barra in alto: a sinistra il nome (`Salotto`, 30 px, 600). A destra un pallino verde con "iPhone collegato" (26 px, secondario) e l'ora (34 px, 500).
+- Barra in alto: a sinistra il nome (`Salotto`, 30 px, 600). A destra: indicatore del telefono (pallino verde "Telefono collegato"; "Telefono non collegato" se è abbinato ma spento; "Nessun telefono abbinato" altrimenti — 26 px, secondario, mai un popup), l'ora (34 px, 500) e **tre pulsanti tondi da 52 px nell'ordine QR, ingranaggio, alimentazione** (gap 20 px). Hover e focus: scala 1.12, bordo bianco 4 px e un'etichetta sotto il pulsante ("Collega telefono", "Impostazioni", "Spegni"). Tab/Invio li usano.
+  - **QR**: popup col QR per abbinare un telefono (5.5), valido 5 minuti, sempre disponibile anche con telefoni già abbinati; si chiude con Esc, click fuori o abbinamento riuscito. Alla scadenza il QR è sostituito da "QR scaduto" e dal pulsante "Nuovo QR".
+  - **Ingranaggio**: apre le impostazioni complete sul PC (`http://127.0.0.1:<porta>/app`) nella stessa scheda del Chrome di Salotto, con abbinamento automatico locale e senza QR (5.5). In alto c'è un pulsante **Home** chiaro (accento, 48 px) che riporta alla TV; Esc torna indietro di una schermata e, dalla prima, alla Home.
+  - **Alimentazione**: Sospendi / Esci da Salotto / Spegni il PC, ognuno con conferma.
 - Sotto: nome del sito in focus (64 px, 700, letter-spacing -0.03em) e il suo dominio (28 px, secondario).
 - Griglia: 5 colonne, gap 40 px. Tessera 288×180, raggio 22 px, nome sotto (28 px, centrato).
-- Ultima tessera sempre "Aggiungi": bordo tratteggiato 3 px, icona +. Finché non c'è la gestione siti (fase 4), il clic mostra "Si aggiunge dal telefono".
+- Ultima tessera sempre "Aggiungi": bordo tratteggiato 3 px, icona +. Il clic apre il modulo "Nuovo sito" nelle impostazioni sul PC (`/app#nuovo-sito`).
 - **Focus** (cursore sopra la tessera): scala 1.08, ombra `0 28px 56px rgba(0,0,0,.65)`, anello bianco 4 px, nome in bianco e 600. Transizione 180 ms. Il titolo in alto segue la tessera in focus. Rispettare `prefers-reduced-motion`.
 - In basso, hint fisso: "Muovi il dito sul telefono · Tocca per aprire" (26 px, terziario).
 - Icone: favicon o apple-touch-icon del sito, ritagliate nella tessera. Se manca, monogramma (iniziali, 64 px, 600) su un colore scuro opaco. **Niente loghi disegnati a mano.**
@@ -253,7 +256,8 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 
 **Schermata Impostazioni**
 
-- Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Sistema**.
+- Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Trackpad**, **Dispositivi** (5.5), **Sistema**.
+- **Sul PC** (`/app`): la stessa app, con contenuto centrato di larghezza massima 560 px e barra Home in alto. Mouse e tastiera: Tab/Maiusc+Tab scorrono i controlli (focus con contorno bianco 3 px), Invio conferma un modulo, Esc chiude il foglio aperto o torna indietro. I siti si riordinano trascinando la maniglia col mouse o con le frecce su/giù quando la maniglia ha il focus.
 - **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, elenco dei dispositivi abbinati (5.5).
 
 **Schermata Tastiera**

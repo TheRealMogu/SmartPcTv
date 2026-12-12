@@ -74,11 +74,14 @@ export function toast(text, ms = 2200) {
 export function confirmSheet({ title, text, ok = "Conferma", danger = false }) {
   return new Promise((resolve) => {
     const wrap = $("sheet");
+    const onKey = (e) => e.key === "Escape" && done(false);
     const done = (v) => {
+      removeEventListener("keydown", onKey);
       wrap.hidden = true;
       wrap.replaceChildren();
       resolve(v);
     };
+    addEventListener("keydown", onKey);
     wrap.replaceChildren(
       h(
         "div",
@@ -93,6 +96,7 @@ export function confirmSheet({ title, text, ok = "Conferma", danger = false }) {
       if (e.target === wrap) done(false);
     };
     wrap.hidden = false;
+    wrap.querySelector(".btn:last-child")?.focus(); // Annulla: Invio non conferma per sbaglio
   });
 }
 

@@ -88,14 +88,23 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
 #stage { z-index: 1; }
 
 /* Ingranaggio e alimentazione */
-.tools { display: flex; align-items: center; gap: 16px; }
+.tools { display: flex; align-items: center; gap: 20px; }
 .round {
   all: unset; box-sizing: border-box; width: 52px; height: 52px; border-radius: 26px; background: var(--surface);
   display: flex; align-items: center; justify-content: center; cursor: pointer;
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 .round svg { width: 26px; height: 26px; fill: none; stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.round:hover, .round:focus-visible { transform: scale(1.12); box-shadow: 0 0 0 4px var(--text); }
+.round { position: relative; }
+.round:hover, .round:focus-visible { transform: scale(1.12); box-shadow: 0 0 0 4px var(--text); outline: none; }
+/* Etichetta su hover e focus, sotto il pulsante (non ingrandita dalla scala del pulsante) */
+.round::after {
+  content: attr(data-label); position: absolute; top: calc(100% + 18px); right: 0; white-space: nowrap;
+  padding: 8px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+  font-size: 24px; line-height: 30px; font-weight: 500; color: var(--text); pointer-events: none;
+  opacity: 0; transition: opacity 120ms ease; z-index: 5;
+}
+.round:hover::after, .round:focus-visible::after { opacity: 1; }
 
 /* Finestre (collegamento, alimentazione, conferme) */
 .modal { position: absolute; inset: 0; z-index: 20; background: rgba(11, 11, 13, .86); display: flex; align-items: center; justify-content: center; }
@@ -106,6 +115,7 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
 .pairing { display: flex; gap: 64px; margin-top: 40px; align-items: center; }
 .qr { width: 380px; height: 380px; flex: none; border-radius: 24px; background: #fff; padding: 20px; box-sizing: border-box; }
 .qr svg { width: 100%; height: 100%; display: block; }
+.qr .expired { font-size: 32px; font-weight: 600; color: #0B0B0D; }
 .qr.empty { display: flex; align-items: center; justify-content: center; font-size: 28px; color: #0B0B0D; text-align: center; }
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 20px; font-size: 28px; line-height: 38px; color: var(--text-2); }
 .steps b { color: var(--text); font-weight: 600; }
@@ -130,6 +140,6 @@ body { color: var(--text); font-family: Inter, -apple-system, system-ui, sans-se
 .menu .item:hover, .menu .item:focus-visible { background: var(--border); }
 
 @media (prefers-reduced-motion: reduce) {
-  .round, .btn { transition: none; }
+  .round, .btn, .round::after { transition: none; }
   .art, .label, .toast { transition: none; }
 }

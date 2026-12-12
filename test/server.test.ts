@@ -355,3 +355,11 @@ test("devices.json rovinato o con voci non valide: nessuno resta autorizzato per
     await rm(d, { recursive: true, force: true });
   }
 });
+
+test("/app (impostazioni sul PC) e /tv si servono; nessun codice nelle pagine", async () => {
+  for (const p of ["/app", "/app/", "/", "/tv"]) {
+    const r = await http("GET", p);
+    assert.equal(r.status, 200, p);
+    assert.ok(!String(r.body).includes(pcToken()));
+  }
+});

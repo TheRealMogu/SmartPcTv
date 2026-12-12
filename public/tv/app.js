@@ -25,7 +25,19 @@ let ws = null;
 let tiles = []; // { el, name, domain }
 let focusedIndex = 0;
 
-const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+function plusIcon() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M12 5v14M5 12h14");
+  svg.append(path);
+  return svg;
+}
 
 function setFocus(i, scroll) {
   if (!tiles[i]) return;
@@ -68,10 +80,15 @@ function makeAddTile() {
   const el = document.createElement("button");
   el.className = "tile add";
   el.type = "button";
-  el.innerHTML = `<div class="art">${PLUS}</div><div class="label">Aggiungi</div>`;
-  // Finché non c'è la gestione siti (fase 4) dice dove si fa, invece di non reagire.
-  el.addEventListener("click", () => toast("Si aggiunge dal telefono"));
-  return { el, name: "Aggiungi sito", domain: "Dal telefono, con Gestisci siti" };
+  const art = document.createElement("div");
+  art.className = "art";
+  art.append(plusIcon());
+  const label = document.createElement("div");
+  label.className = "label";
+  label.textContent = "Aggiungi";
+  el.append(art, label);
+  el.addEventListener("click", () => { location.href = "/app#nuovo-sito"; });
+  return { el, name: "Aggiungi sito", domain: "Si apre il modulo nelle impostazioni" };
 }
 
 function render(sites) {
@@ -324,7 +341,9 @@ function openPower() {
   showModal("power", panel, menu.firstChild);
 }
 
-$("btn-settings").addEventListener("click", () => openPairing());
+$("btn-qr").addEventListener("click", () => openPairing());
+// Impostazioni complete sul PC: stessa scheda di Chrome, con il tasto Home per tornare qui.
+$("btn-settings").addEventListener("click", () => { location.href = "/app"; });
 $("btn-power").addEventListener("click", openPower);
 
 

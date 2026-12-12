@@ -1,15 +1,17 @@
 import { confirmSheet, h, icon, toast } from "../js/dom.js";
 import { back, go } from "../js/router.js";
 import { api, on, store } from "../js/net.js";
+import { blobUrl } from "../../shared/session.js";
 
 /** Tessera piccola: icona vera se c'è, altrimenti sigla su sfondo scuro. */
 export function iconEl(site, cls = "icon") {
   const el = h("div", { class: cls, style: { background: site.color } }, site.iconUrl ? null : site.monogram);
   if (site.iconUrl) {
     el.classList.add("small-img");
-    el.style.backgroundImage = `url("${site.iconUrl}")`;
     el.style.backgroundColor = site.color;
     el.style.backgroundSize = "cover";
+    // L'icona sta dietro al token: si scarica con l'intestazione.
+    blobUrl(site.iconUrl).then((u) => { el.style.backgroundImage = `url("${u}")`; }, () => { el.classList.remove("small-img"); el.textContent = site.monogram; });
   }
   return el;
 }
@@ -28,8 +30,8 @@ export function sitesScreen() {
     e.preventDefault();
     dragging = true;
     row.classList.add("drag");
-    const grip = e.currentTarget;
-    grip.setPointerCapture(e.pointerId);
+    // Gli eventi si ascoltano sulla finestra: spostando la riga nel DOM la maniglia perde la "cattura" del puntatore.
+    const grip = window;
     const startY = e.clientY;
     const onMove = (ev) => {
       row.style.transform = `translateY(${ev.clientY - startY}px)`;
@@ -68,11 +70,22 @@ export function sitesScreen() {
     grip.addEventListener("pointercancel", end);
   };
 
+  /** Tastiera: freccia su o giù sulla maniglia sposta la riga e salva l'ordine. */
+  const moveByKey = (row, e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const other = e.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+    if (!other || !other.dataset.id) return;
+    e.key === "ArrowUp" ? list.insertBefore(row, other) : list.insertBefore(row, other.nextSibling);
+    row.querySelector(".grip").focus();
+    saveOrder();
+  };
+
   const rowFor = (s) => {
     const row = h(
       "div",
       { class: "site", "data-id": s.id },
-      h("div", { class: "grip", "aria-label": "Trascina per spostare" }, icon("grip", 20)),
+      h("button", { class: "grip", "aria-label": `Sposta ${s.name}: trascina, oppure frecce su e giù`, onkeydown: (e) => moveByKey(row, e) }, icon("grip", 20)),
       iconEl(s),
       h("button", { class: "info", onclick: () => go("siteForm", { id: s.id }) }, h("div", { class: "nm" }, s.name), h("div", { class: "dm" }, s.domain)),
       h(

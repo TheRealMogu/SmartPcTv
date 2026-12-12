@@ -22,9 +22,14 @@ export function go(name, params = {}) {
   show({ name, params });
 }
 
+let rootBack = null;
+/** Cosa fa "Indietro" dalla schermata di partenza (sul PC: torna alla Home della TV). */
+export const setRootBack = (fn) => (rootBack = fn);
+
 export function back() {
   const prev = stack.pop();
   if (prev) show(prev);
+  else if (rootBack) rootBack();
   else if (current?.name !== "trackpad") show({ name: "trackpad", params: {} });
 }
 

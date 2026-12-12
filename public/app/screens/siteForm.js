@@ -1,6 +1,7 @@
 import { confirmSheet, domainOf, h, toast } from "../js/dom.js";
 import { back } from "../js/router.js";
 import { api, on, store } from "../js/net.js";
+import { blobUrl } from "../../shared/session.js";
 
 const MONO = (name) => {
   const w = name.trim().split(/\s+/).filter(Boolean);
@@ -35,10 +36,12 @@ export function siteFormScreen(params) {
   const drawPreview = () => {
     const n = name.value || "?";
     prevIcon.textContent = data.iconUrl ? "" : MONO(n);
-    prevIcon.style.backgroundImage = data.iconUrl ? `url("${data.iconUrl}")` : "";
+    prevIcon.style.backgroundImage = "";
+    if (data.iconUrl) blobUrl(data.iconUrl).then((u) => { prevIcon.style.backgroundImage = `url("${u}")`; }, () => { prevIcon.textContent = MONO(n); });
     prevIcon.style.backgroundSize = "cover";
     save.disabled = !name.value.trim() || !url.value.trim();
   };
+  for (const i of [name, url, signature, pattern]) i.addEventListener("keydown", (e) => e.key === "Enter" && !save.disabled && (e.preventDefault(), submit()));
   name.addEventListener("input", () => {
     drawPreview();
     if (dyn.checked && !pattern.dataset.touched) pattern.value = suggestPattern();

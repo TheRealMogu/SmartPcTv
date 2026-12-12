@@ -171,3 +171,20 @@ input, textarea { font-family: inherit; -webkit-user-select: text; user-select: 
 .banner button.primary { background: var(--accent); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .toast, .switch i, .switch i::after, .pad { transition: none; } }
+
+/* tastiera e mouse: focus ben visibile, hover sulle righe */
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.row:hover, .link:hover { filter: brightness(1.2); }
+.cta:hover, .btn:hover { filter: brightness(1.12); }
+.site .grip { border: 0; background: transparent; padding: 0; }
+
+/* Sul PC: contenuto centrato, larghezza massima 560 px, barra Home in alto */
+body.pc { overflow: hidden; }
+body.pc #app { max-width: 560px; top: 72px; }
+body.pc .screen { padding-top: 12px; }
+body.pc .scroll { padding-right: 4px; }
+.homebar { position: fixed; top: 0; left: 0; right: 0; height: 72px; z-index: 40; background: var(--bg); border-bottom: 1px solid var(--border); }
+.homebar-in { max-width: 560px; height: 100%; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 16px; }
+.homebtn { height: 48px; padding: 0 22px 0 16px; border-radius: 24px; border: 0; background: var(--accent); color: #fff; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.homebtn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.homebar-t { font-size: 15px; color: var(--text-2); }

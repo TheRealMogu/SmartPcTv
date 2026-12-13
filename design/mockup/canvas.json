@@ -114,6 +114,20 @@
       "w": 1920,
       "h": 1080,
       "title": "TV · Sistema (timer, audio, aggiornamenti)"
+    },
+    "RemotoDinamicoCatalogo.dc.html": {
+      "x": 1410,
+      "y": 3943,
+      "w": 390,
+      "h": 844,
+      "title": "Telecomando dinamico · Catalogo (frecce + trackpad)"
+    },
+    "RemotoDinamicoVideo.dc.html": {
+      "x": 1880,
+      "y": 3943,
+      "w": 390,
+      "h": 844,
+      "title": "Telecomando dinamico · Video in riproduzione"
     }
   },
   "order": [
@@ -131,7 +145,9 @@
     "RemotoClickpad.dc.html",
     "RemotoCassetto.dc.html",
     "TVImpostazioni.dc.html",
-    "TVSistema.dc.html"
+    "TVSistema.dc.html",
+    "RemotoDinamicoCatalogo.dc.html",
+    "RemotoDinamicoVideo.dc.html"
   ],
   "notes": {
     "n1": {
@@ -158,9 +174,9 @@
     "n4": {
       "x": 0,
       "y": 3720,
-      "text": "Telecomando v2 · tre proposte",
+      "text": "Telecomando v2 · tre proposte + versione dinamica (a destra)",
       "kind": "title1",
-      "maxW": 1340
+      "maxW": 2270
     },
     "n5": {
       "x": 0,

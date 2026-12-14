@@ -3,10 +3,10 @@
 // Chrome parte headless e senza sandbox (serve come root e senza display): è solo per la prova.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { chmodSync, existsSync, readdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -64,6 +64,50 @@ test("Chrome reale: avvio con porta 0, DevToolsActivePort nel profilo, identità
     // Dopo la chiusura il file potrebbe restare: l'identità lo scarta (porta muta) e il successivo avvio riparte
     assert.equal(await c.ensureChrome(), true, c.lastChromeError ?? "");
     assert.equal(await c.quitChrome(), true);
+
+    // Migrazione: Chrome già aperto sullo stesso profilo SENZA DevToolsActivePort (come quello della versione
+    // precedente, porta fissa). Salotto non deve lanciarne un secondo (verrebbe passato al primo).
+    const profile = await c.resolveProfile();
+    const free = async () => { for (let i = 0; i < 60 && (await c.profileUser(profile)); i++) await new Promise((r2) => setTimeout(r2, 250)); };
+    await free();
+    const holders: ChildProcess[] = [];
+    const openOld = async (args: string[], cwd?: string) => {
+      const p = spawn(wrapper, [...args, "about:blank"], { cwd, stdio: "ignore" });
+      holders.push(p);
+      for (let i = 0; i < 60; i++) {
+        const lock = await readlink(join(profile, "SingletonLock")).catch(() => "");
+        if (lock.endsWith(`-${p.pid}`)) break;
+        await new Promise((r2) => setTimeout(r2, 250));
+      }
+      assert.ok((await readlink(join(profile, "SingletonLock"))).endsWith(`-${p.pid}`), "il Chrome aperto a mano tiene il profilo");
+      return p;
+    };
+    const dead = (p: ChildProcess) => p.exitCode !== null || p.signalCode !== null;
+    try {
+      // 1) Profilo indicato in modo non verificabile (percorso relativo): solo il messaggio, nessun secondo Chrome.
+      const odd = await openOld(["--user-data-dir=chrome-profile", "--remote-debugging-port=0"], cfg.CONFIG_DIR);
+      await rm(join(profile, "DevToolsActivePort"), { force: true }); // il file di questo Chrome sparisce: non verificabile
+      assert.equal(await c.ensureChrome(), false);
+      assert.match(c.lastChromeError ?? "", /Chiudi Chrome di Salotto e riavvia/);
+      await new Promise((r2) => setTimeout(r2, 1000));
+      assert.ok(!dead(odd), "non chiuso: non si è potuto verificare che usi esattamente il profilo dedicato");
+      assert.ok((await readlink(join(profile, "SingletonLock"))).endsWith(`-${odd.pid}`), "nessun secondo Chrome ha preso il profilo");
+      await rm(join(profile, "DevToolsActivePort")).then(() => assert.fail("nessun DevToolsActivePort nuovo"), () => {});
+      odd.kill("SIGTERM");
+      await new Promise((r2) => (dead(odd) ? r2(null) : odd.once("exit", r2)));
+      await free();
+      // 2) Il Chrome della versione precedente (profilo dedicato, porta fissa, nessun file): Salotto lo chiude e rilancia.
+      const old = await openOld([`--user-data-dir=${profile}`, "--remote-debugging-port=39222", "--remote-debugging-address=127.0.0.1"]);
+      await new Promise((r2) => setTimeout(r2, 1000));
+      assert.equal(existsSync(join(profile, "DevToolsActivePort")), false, "con la porta fissa Chrome non scrive il file");
+      assert.equal(await c.ensureChrome(), true, c.lastChromeError ?? "");
+      await new Promise((r2) => (dead(old) ? r2(null) : old.once("exit", r2)));
+      assert.ok(dead(old), "il vecchio Chrome è stato chiuso");
+      assert.notEqual(dt.debugState.port, 39222);
+      assert.equal(await c.quitChrome(), true);
+    } finally {
+      for (const p of holders) if (!dead(p)) p.kill("SIGKILL");
+    }
   } finally {
     tv.close();
     try { execFileSync("pkill", ["-f", join(dir, "dati")]); } catch { /* già chiuso */ }

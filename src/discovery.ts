@@ -15,6 +15,18 @@ export interface DiscoveryDeps {
 /** Indirizzi provati al massimo per ogni nome: basta a coprire un round robin senza trasformare un nome in una raffica. */
 export const MAX_IPS_PER_HOST = 4;
 
+/** IPv4 e IPv6 a turno: quattro IPv4 irraggiungibili non devono nascondere un IPv6 che funziona (e viceversa). */
+export function interleave(ips: string[]): string[] {
+  const v6 = ips.filter((i) => i.includes(":"));
+  const v4 = ips.filter((i) => !i.includes(":"));
+  const out: string[] = [];
+  for (let i = 0; i < Math.max(v4.length, v6.length); i++) {
+    if (i < v4.length) out.push(v4[i]!);
+    if (i < v6.length) out.push(v6[i]!);
+  }
+  return out;
+}
+
 export interface DiscoveryOpts {
   base: string;
   tlds: string[];
@@ -70,7 +82,7 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
           if (ips.length === 0 || stopped()) return;
           // Più indirizzi per nome (round robin, IPv4 e IPv6): si provano in ordine, nei limiti di concorrenza e budget.
           let up = false;
-          for (const ip of ips.slice(0, MAX_IPS_PER_HOST)) {
+          for (const ip of interleave(ips).slice(0, MAX_IPS_PER_HOST)) {
             if (stopped()) break;
             up = await tcpSem.run(async () => (stopped() ? false : await deps.tcp(ip, tcpMs)));
             if (up) break;

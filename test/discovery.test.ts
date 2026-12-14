@@ -67,3 +67,26 @@ test("discovery solo AAAA: arriva fino alla pagina", async () => {
   assert.deepEqual(await discover(full, opts(["it"])), ["esempio.it"]);
   assert.deepEqual(tried, [V6]);
 });
+
+import { interleave } from "../src/discovery.js";
+
+test("discovery: IPv4 e IPv6 a turno, così quattro IPv4 morti non nascondono un IPv6 vivo", async () => {
+  const v4 = ["93.184.217.1", "93.184.217.2", "93.184.217.3", "93.184.217.4"];
+  assert.deepEqual(interleave([...v4, V6]), [v4[0], V6, v4[1], v4[2], v4[3]]);
+  assert.deepEqual(interleave([V6, "2606:2800:220:1::2"]), [V6, "2606:2800:220:1::2"]);
+  const tried: string[] = [];
+  const deps: DiscoveryDeps = { dns: async () => [...v4, V6], tcp: async (ip) => (tried.push(ip), ip === V6), page: async () => true };
+  assert.deepEqual(await discover(deps, opts(["it"])), ["esempio.it"]);
+  assert.deepEqual(tried, [v4[0], V6], "l'IPv6 viene provato al secondo tentativo");
+});
+
+test("discovery: a budget esaurito non parte nessun nuovo tentativo", async () => {
+  const tried: string[] = [];
+  const deps: DiscoveryDeps = {
+    dns: async () => { await new Promise((r) => setTimeout(r, 60)); return [A1, A2]; },
+    tcp: async (ip) => (tried.push(ip), false),
+    page: async () => true,
+  };
+  await discover(deps, { ...opts(["it", "com", "net"]), budgetMs: 30 });
+  assert.deepEqual(tried, [], "il DNS ha finito oltre il budget: nessun TCP");
+});

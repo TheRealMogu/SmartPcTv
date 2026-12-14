@@ -107,7 +107,13 @@ export class DeviceStore {
       try {
         const o = JSON.parse(raw) as { devices?: unknown };
         if (!o || !Array.isArray(o.devices)) throw new Error("formato");
-        this.devices = o.devices.filter(isDevice).slice(0, MAX_DEVICES);
+        const good = o.devices.filter(isDevice).slice(0, MAX_DEVICES);
+        if (good.length !== o.devices.length) {
+          // Voci scartate: il file verrà riscritto senza di loro, quindi prima se ne tiene una copia.
+          console.error(`[devices] ${o.devices.length - good.length} voci non valide scartate`);
+          if ((await keepCopy(this.file, "devices", this.qops)) === null) this.unsaved = true;
+        }
+        this.devices = good;
       } catch {
         // File rovinato: se ne tiene una copia e si riparte da zero (nessuno resta autorizzato per sbaglio).
         // Se la copia non riesce l'originale non si sostituisce: l'elenco vuoto vale solo in memoria.

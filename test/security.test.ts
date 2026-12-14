@@ -444,3 +444,33 @@ test("quarantena fallita: l'originale NON viene sostituito dai valori predefinit
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("devices.json valido ma con voci non valide: copia datata prima di scartarle e riscrivere", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "salotto-dv-"));
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    const { DeviceStore } = await import("../src/devices.js");
+    const df = join(dir, "devices.json");
+    const text = JSON.stringify({ devices: [{ id: "a", name: "x", kind: "root", tokenHash: "zz" }, 5, null] });
+    await writeFile(df, text);
+    const s = new DeviceStore(df, join(dir, "local.token"));
+    await s.load();
+    assert.equal(s.list().length, 1, "solo Questo PC");
+    assert.equal(await onlyCopy(df), text, "la copia ha il contenuto originale");
+    assert.ok(!(await readFile(df, "utf8")).includes('"root"'), "il file riscritto non ha più le voci scartate");
+    // Un file tutto valido non genera copie
+    const s2 = new DeviceStore(df, join(dir, "local.token"));
+    await s2.load();
+    assert.equal((await copies(df)).length, 1);
+    // Copia impossibile: il file originale non si riscrive
+    await writeFile(df, text);
+    const failing = { copyFile: async () => { throw Object.assign(new Error("disco pieno"), { code: "ENOSPC" }); }, now: () => new Date() };
+    const s3 = new DeviceStore(df, join(dir, "local3.token"), failing);
+    await s3.load();
+    assert.equal(await readFile(df, "utf8"), text);
+  } finally {
+    console.error = orig;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

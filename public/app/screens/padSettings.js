@@ -1,7 +1,7 @@
 import { h } from "../js/dom.js";
 import { back } from "../js/router.js";
 import { api, store } from "../js/net.js";
-import { baseGain } from "../js/gestures.js";
+import { fingerPxForWidth } from "../js/surface.js";
 import { sensLabel } from "./settings.js";
 
 export function padSettingsScreen() {
@@ -10,7 +10,7 @@ export function padSettingsScreen() {
   const out = h("div", { class: "note" }, "");
   const upd = () => {
     val.textContent = sensLabel(level);
-    out.textContent = `Un dito che percorre il trackpad sposta il cursore circa ${baseGain(level).toFixed(1)} volte tanto.`;
+    out.textContent = `Circa ${fingerPxForWidth(level)} px di dito per attraversare tutta la larghezza dello schermo.`;
   };
   upd();
   let t = 0;

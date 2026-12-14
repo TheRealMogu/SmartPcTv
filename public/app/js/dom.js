@@ -41,6 +41,12 @@ const ICONS = {
   grip: ["M4 7h16M4 12h16M4 17h16"],
   minus: [{ tag: "circle", cx: 12, cy: 12, r: 9 }, "M8 12h8"],
   plus: ["M12 5v14M5 12h14"],
+  play: ["M7 4l13 8-13 8z"],
+  pause: ["M8 4v16M16 4v16"],
+  fullscreen: ["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
+  subs: [{ tag: "rect", x: 3, y: 5, width: 18, height: 14, rx: 2 }, "M7 12h4M13 12h4M7 15h2M12 15h5"],
+  next: ["M5 5l9 7-9 7zM18 5v14"],
+  search: [{ tag: "circle", cx: 11, cy: 11, r: 6 }, "M20 20l-4.5-4.5"],
 };
 
 export function icon(name, size = 24, cls) {

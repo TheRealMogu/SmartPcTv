@@ -218,3 +218,64 @@ body.pc .scroll { padding-right: 4px; }
 .homebtn { height: 48px; padding: 0 22px 0 16px; border-radius: 24px; border: 0; background: var(--accent); color: #fff; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .homebtn svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .homebar-t { font-size: 15px; color: var(--text-2); }
+
+/* telecomando dinamico (design/mockup/Remoto.dc.html) */
+.screen.remote .head { height: 40px; gap: 8px; }
+.screen.remote .stat { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.screen.remote .stat .status { font-size: 15px; line-height: 18px; }
+.detect { font-size: 12px; line-height: 14px; color: var(--text-3); padding-left: 18px; }
+.screen.remote .zoom { height: 36px; border-radius: 12px; padding: 2px; }
+.screen.remote .zb { width: 32px; height: 32px; font-size: 18px; }
+.screen.remote .zv { min-width: 40px; font-size: 12px; }
+.screen.remote .round { width: 40px; height: 40px; border-radius: 20px; }
+.surf { position: relative; flex: 1; min-height: 120px; margin-top: 12px; border-radius: 24px; background: var(--surface); border: 1px solid var(--border);
+  display: flex; align-items: flex-end; justify-content: center; padding: 0 20px 16px; text-align: center; font-size: 13px; line-height: 18px; color: var(--text-3);
+  touch-action: none; -webkit-user-select: none; user-select: none; transition: background 120ms; }
+.surf.touching { background: #222225; }
+.rtoast { position: absolute; left: 20px; right: 20px; top: 140px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 10px 10px 16px; border-radius: 16px; background: #2C2C2E; color: var(--text); font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.rtoast button { border: 0; border-radius: 12px; height: 32px; padding: 0 14px; background: transparent; color: var(--link); font-size: 14px; font-weight: 600; }
+.rpanel { flex: none; margin-top: 12px; }
+.prow { display: flex; gap: 8px; }
+.pill { flex: 1; height: 48px; border: 0; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; }
+.pill.acc { background: var(--accent); color: #fff; }
+.pill:active, .pill.pressed, .vb:active, .side:active { filter: brightness(1.4); }
+.pcat { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pcat .dpad { flex: none; width: 176px; height: 176px; margin: 0; padding: 0; border-radius: 88px; gap: 0; }
+.pcat .dkey { min-height: 0; max-height: none; border-radius: 0; background: transparent; }
+.pcat .dkey svg { width: 28px; height: 28px; }
+.pcat .dkey.ok { width: 72px; height: 72px; max-width: 72px; max-height: 72px; font-size: 18px; border-radius: 36px; background: var(--accent); }
+.side { width: 84px; height: 56px; border: 0; border-radius: 14px; background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; }
+.side svg, .vb svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pvid { display: flex; flex-direction: column; gap: 10px; }
+.track { position: relative; height: 6px; border-radius: 3px; background: #3A3A3C; margin: 10px 0 6px; touch-action: none; }
+.track::before { content: ""; position: absolute; inset: -14px 0; }
+.track .fill { height: 100%; border-radius: 3px; background: #fff; width: 0; }
+.track .knob { position: absolute; top: -6px; width: 18px; height: 18px; margin-left: -9px; border-radius: 9px; background: #fff; left: 0; }
+.track.off { opacity: .4; }
+.times { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vrow { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.vb { flex: none; height: 48px; min-width: 58px; border: 0; border-radius: 24px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; }
+.vb.big { width: 76px; height: 76px; border-radius: 38px; background: var(--accent); color: #fff; }
+.vb.big svg { fill: #fff; }
+.vb.wide { flex: 1; border-radius: 14px; font-size: 13px; }
+.vb.on { background: #3A3A3C; box-shadow: inset 0 0 0 2px #fff; }
+.vb.off, .vb:disabled { opacity: .35; }
+.ptxt { display: flex; flex-direction: column; gap: 8px; }
+.ptxt .tl { font-size: 12px; color: var(--text-2); }
+.ptxt input { height: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 17px; padding: 0 14px; outline: none; }
+.ptxt input:focus { border-color: var(--accent); }
+.screen.remote .seg { margin-top: 12px; }
+.screen.remote .seg-b { height: 36px; font-size: 14px; }
+.screen.remote .seg-b.on { background: #3A3A3C; }
+.screen.remote .bar { height: 68px; margin-top: 10px; }
+.screen.remote .circle { width: 48px; height: 48px; border-radius: 24px; }
+.screen.remote { position: absolute; }
+.screen.remote .quick { margin-top: 8px; gap: 8px; }
+.screen.remote .qk { width: 64px; }
+.screen.remote .qk .icon.q { width: 50px; height: 50px; border-radius: 25px; font-size: 18px; }
+.screen.remote .surf { margin-top: 8px; min-height: 90px; }
+.screen.remote .rpanel { margin-top: 8px; }
+.screen.remote .seg { margin-top: 8px; }
+.pcat .dpad { width: 160px; height: 160px; border-radius: 80px; }
+.rtoast { top: 128px; }

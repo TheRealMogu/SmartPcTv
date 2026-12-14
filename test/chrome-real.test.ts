@@ -5,26 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
-import { chmodSync, existsSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-function findChrome(): string | null {
-  const cands: string[] = [];
-  if (process.env.SALOTTO_CHROME) cands.push(process.env.SALOTTO_CHROME);
-  for (const n of ["google-chrome-stable", "chromium"]) {
-    try { cands.push(execFileSync("which", [n], { encoding: "utf8" }).trim()); } catch { /* non c'è */ }
-  }
-  try {
-    for (const d of readdirSync("/opt/pw-browsers")) {
-      try {
-        for (const sub of readdirSync(join("/opt/pw-browsers", d))) if (/^chrome-linux/.test(sub)) cands.push(join("/opt/pw-browsers", d, sub, "chrome"));
-      } catch { /* non è una cartella */ }
-    }
-  } catch { /* nessuna cartella */ }
-  return cands.find((c) => c && existsSync(c)) ?? null;
-}
+import { findChrome } from "./helpers.js";
 
 const bin = findChrome();
 
@@ -86,6 +71,8 @@ test("Chrome reale: avvio con porta 0, DevToolsActivePort nel profilo, identità
     try {
       // 1) Profilo indicato in modo non verificabile (percorso relativo): solo il messaggio, nessun secondo Chrome.
       const odd = await openOld(["--user-data-dir=chrome-profile", "--remote-debugging-port=0"], cfg.CONFIG_DIR);
+      // Il lock compare prima del file della porta: si aspetta che Chrome lo abbia scritto, altrimenti lo scriverebbe dopo averlo tolto.
+      for (let i = 0; i < 60 && !existsSync(join(profile, "DevToolsActivePort")); i++) await new Promise((r2) => setTimeout(r2, 100));
       await rm(join(profile, "DevToolsActivePort"), { force: true }); // il file di questo Chrome sparisce: non verificabile
       assert.equal(await c.ensureChrome(), false);
       assert.match(c.lastChromeError ?? "", /Chiudi Chrome di Salotto e riavvia/);

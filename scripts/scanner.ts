@@ -1,0 +1,61 @@
+// Scanner di dati di rete e domini non ammessi. Lo usano sia la prova sui file tracciati (test/secrets.test.ts)
+// sia lo script sulla storia (scripts/scansione-storia.ts): stesse regole, stessi elenchi.
+import { isIPv6 } from "node:net";
+
+/** File che contengono gli schemi di ricerca e gli esempi: non si scansionano. */
+export const SELF = ["test/secrets.test.ts", "scripts/scanner.ts"];
+
+// Dati finti ammessi nelle prove: file → valori esatti. Tutto il resto, anche in test/, è un problema.
+// Sono tutti vettori di prova per i controlli "indirizzo privato" (reti d'esempio, non quelle dell'utente) e i prefissi in network.ts.
+export const ALLOW: Record<string, string[]> = {
+  "src/network.ts": ["fc00::", "fe80::"],
+  // fc00::/fe80:: sono prefissi citati; 192.168.1.1 era un valore d'esempio citato in una vecchia riga della tabella (storia, già tolto).
+  "docs/SICUREZZA.md": ["fc00::", "fe80::", "192.168.1.1"],
+  "test/discovery.test.ts": ["10.0.0.5", "fd00::1", "fe80::1"],
+  "test/security.test.ts": ["100.64.0.1", "169.254.169.254", "10.0.0.1", "10.0.0.5", "10.0.0.7", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "fc00::1", "fd12:3456::1", "fe80::1", "febf::1"],
+};
+
+export const isLocalV6 = (a: string): boolean => {
+  if (!isIPv6(a)) return false;
+  const first = parseInt(a.split(":")[0] || "0", 16);
+  return (first & 0xfe00) === 0xfc00 /* fc00::/7 */ || (first & 0xffc0) === 0xfe80 /* fe80::/10 */;
+};
+
+/** Cerca dati di rete veri in un testo. Ritorna le righe-problema. */
+export function scan(file: string, t: string): string[] {
+  const macOk = /^(00:00:00:00:00:00|aa:bb:cc:dd:ee:ff|ff:ff:ff:ff:ff:ff)$/i;
+  const allowed = new Set(ALLOW[file] ?? []);
+  const out: string[] = [];
+  for (const m of t.matchAll(/\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/gi)) if (!macOk.test(m[0]) && !allowed.has(m[0])) out.push(`${file}: MAC ${m[0]}`);
+  for (const m of t.matchAll(/\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/g)) if (!allowed.has(m[0])) out.push(`${file}: IP ${m[0]}`);
+  // Altri intervalli non pubblici: link-local 169.254.0.0/16 e CGNAT 100.64.0.0/10
+  for (const m of t.matchAll(/\b(?:169\.254|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b/g)) if (!allowed.has(m[0])) out.push(`${file}: IP ${m[0]}`);
+  // IPv6 locali (ULA fc00::/7 e link-local fe80::/10; ::1 e :: non dicono nulla della rete di casa)
+  for (const m of t.matchAll(/(?<![0-9a-z:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![0-9a-z:])/gi)) if (isLocalV6(m[0]) && !allowed.has(m[0])) out.push(`${file}: IPv6 ${m[0]}`);
+  for (const m of t.matchAll(/(?:token|secret|password|bearer)["']?\s*[:=]\s*["'][A-Za-z0-9_-]{24,}["']/gi)) out.push(`${file}: ${m[0].slice(0, 20)}…`);
+  return out;
+}
+
+// --- domini. Solo questi possono comparire in un indirizzo http(s) nei file tracciati.
+/** Le nove tile iniziali (src/sites.ts): servizi pubblici comuni. */
+export const TILE_DOMAINS = ["www.disneyplus.com", "www.netflix.com", "www.primevideo.com", "www.youtube.com", "www.raiplay.it", "www.mediasetinfinity.it", "www.paramountplus.com", "www.crunchyroll.com", "www.twitch.tv"];
+/** Infrastruttura pubblica citata da codice, pagine e documenti (registri, font, spazi dei nomi, badge, ricerca). */
+const INFRA_DOMAINS = ["registry.npmjs.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com", "opencollective.com", "www.w3.org", "img.shields.io", "data.iana.org", "html.duckduckgo.com", "www.apple.com" /* solo il DOCTYPE dei plist di install-macos.sh */, "localhost", "127.0.0.1"];
+/** Nomi inventati dalle prove (nessuno è un dominio dell'utente). Aggiungerne uno è una scelta esplicita. */
+const FAKE_DOMAINS = ["miosito.tv", "miosito.xyz", "miosito.cc", "miosito.net", "miosito.to", "miosito.pw", "miosito.com", "www.miosito.co.uk", "tv.miosito.net", "a.it", "s.it", "x.it", "d.com", "d.net", "clone.biz", "clone.com", "altro.com", "altronome.org", "sito.it", "nuovo.it", "vecchio.tv", "sito-di-prova.it", "example.com", "example.it", "esempio.it"];
+/** Domini riservati agli esempi (RFC 2606): `.example` e le forme `*.example.it`, `*.esempio`. */
+const isPlaceholder = (h: string) => /(^|\.)example(\.[a-z]{2,3})?$/.test(h) || /(^|\.)esempio$/.test(h);
+const KNOWN_DOMAINS = new Set([...TILE_DOMAINS, ...INFRA_DOMAINS, ...FAKE_DOMAINS]);
+
+/** Host (solo nomi con un punto e un'estensione) degli indirizzi http(s) in un testo che non sono ammessi. */
+export function foreignDomains(file: string, t: string): string[] {
+  const out: string[] = [];
+  const allowed = new Set(ALLOW[file] ?? []);
+  for (const m of t.matchAll(/https?:\/\/(?:[^\s/@"'`<>]*@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
+    const h = m[1]!.toLowerCase();
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) { if (h !== "127.0.0.1" && !allowed.has(h)) out.push(`${file}: IP ${h}`); continue; }
+    if (!KNOWN_DOMAINS.has(h) && !isPlaceholder(h)) out.push(`${file}: dominio ${h}`);
+  }
+  return out;
+}
+

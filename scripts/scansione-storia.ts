@@ -1,0 +1,48 @@
+// Scansione della STORIA git (tutti i rami, tutte le righe aggiunte): stessi controlli della prova sui file
+// (scripts/scanner.ts: MAC, IP locali IPv4/IPv6, token, domini non ammessi). Non fa parte di `npm test` sul repository
+// vero: va lanciata a mano con `bash scripts/scansione-storia.sh`.
+// Esce con 0 solo se la scansione è COMPLETA e senza riscontri; 1 = riscontri; 2 = scansione non possibile
+// (clone shallow, errore di git): un errore non è mai un "tutto a posto".
+import { spawnSync } from "node:child_process";
+import { SELF, foreignDomains, scan } from "./scanner.js";
+
+export interface HistoryResult {
+  status: "ok" | "hits" | "error";
+  message: string;
+  hits: string[];
+  commits: number;
+}
+
+function git(cwd: string, args: string[]): { out: string; code: number | null; err: string } {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 30 });
+  return { out: r.stdout ?? "", code: r.status, err: (r.stderr ?? "") + (r.error ? String(r.error) : "") };
+}
+
+export function scanHistory(cwd: string = process.cwd()): HistoryResult {
+  const shallow = git(cwd, ["rev-parse", "--is-shallow-repository"]);
+  if (shallow.code !== 0) return { status: "error", message: `git non risponde: ${shallow.err.trim()}`, hits: [], commits: 0 };
+  if (shallow.out.trim() !== "false") return { status: "error", message: "il clone è SHALLOW (storia incompleta): `git fetch --unshallow` e riprova. Nessuna garanzia data.", hits: [], commits: 0 };
+  const count = git(cwd, ["rev-list", "--all", "--count"]);
+  const log = git(cwd, ["log", "--all", "-p", "-U0", "--no-color", "--format=commit:%h"]);
+  if (log.code !== 0 || count.code !== 0) return { status: "error", message: `git log non riuscito: ${log.err.trim()}`, hits: [], commits: 0 };
+  const hits = new Set<string>();
+  let commit = "?";
+  let file = "";
+  for (const line of log.out.split("\n")) {
+    if (line.startsWith("commit:")) commit = line.slice(7);
+    else if (line.startsWith("+++ ")) file = line.startsWith("+++ b/") ? line.slice(6) : "";
+    else if (line.startsWith("+") && file && !SELF.includes(file) && file !== "package-lock.json" && !/\.(png|jpg|ico|woff2?)$/.test(file)) {
+      for (const h of [...scan(file, line), ...foreignDomains(file, line)]) hits.add(`${commit} ${h}`);
+    }
+  }
+  const n = Number(count.out.trim());
+  if (hits.size === 0) return { status: "ok", message: `nessun riscontro in ${n} commit`, hits: [], commits: n };
+  return { status: "hits", message: `${hits.size} riscontri in ${n} commit`, hits: [...hits], commits: n };
+}
+
+if (process.argv[1]?.endsWith("scansione-storia.ts")) {
+  const r = scanHistory();
+  for (const h of r.hits) console.log(h);
+  console.log(`${r.status === "ok" ? "OK" : r.status === "hits" ? "DA CONTROLLARE" : "ERRORE"}: ${r.message}`);
+  process.exit(r.status === "ok" ? 0 : r.status === "hits" ? 1 : 2);
+}

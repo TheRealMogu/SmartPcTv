@@ -67,3 +67,41 @@ test("apertura singola: invariata", () =>
     assert.equal(opener.current()?.id, ids[1]);
     assert.deepEqual(zooms, [100]);
   }));
+
+test("zoom lento che finisce fuori ordine: l'ultimo sito aperto ha l'ultimo zoom, e uno zoom superato in coda si salta", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "salotto-order-"));
+  try {
+    const store = new SiteStore(join(dir, "sites.json"));
+    await store.load();
+    const [a, b, c] = store.list().map((s) => s.id) as [string, string, string];
+    await store.update(a, { zoom: 150 });
+    await store.update(c, { zoom: 200 });
+    const applied: number[] = [];
+    const started: number[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const zoom = async (p: number) => {
+      started.push(p);
+      if (p === 150) await gate; // lo zoom del primo sito è lento
+      applied.push(p);
+    };
+    const o = new Opener(store, deps, { notice() {} }, async () => {}, zoom);
+    const first = o.open(store.get(a)!);
+    await new Promise((r) => setTimeout(r, 20));
+    const mid = o.open(store.get(c)!); // arriva mentre lo zoom di A è in corso: finisce in coda...
+    await new Promise((r) => setTimeout(r, 20));
+    const last = o.open(store.get(b)!); // ...e viene superato prima di partire
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(started, [150], "gli altri aspettano: mai due zoom insieme");
+    release();
+    const [r1, r2, r3] = await Promise.all([first, mid, last]);
+    assert.deepEqual(applied, [150, 100], "lo zoom superato (200) non parte; l'ultimo (100) arriva per ultimo");
+    assert.equal(r1.superseded, true);
+    assert.equal(r2.superseded, true);
+    assert.deepEqual(r3, { ok: true });
+    assert.equal(o.current()?.id, b);
+    assert.equal(o.currentZoom(), 100);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

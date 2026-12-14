@@ -32,6 +32,8 @@ export class Opener {
   private seq = 0;
   /** Ultimo sito aperto dalla home (serve alle frecce e allo zoom); null sulla home. */
   private currentId: string | null = null;
+  /** Le operazioni di zoom (diversi passi DevTools ciascuna) vanno una dopo l'altra: mai due insieme. */
+  private zoomQueue: Promise<unknown> = Promise.resolve();
   /** Il sito aperto o il suo zoom sono cambiati (serve a evidenziare il tasto rapido e il livello). */
   onChanged: (() => void) | null = null;
 
@@ -54,16 +56,29 @@ export class Opener {
     if (!site) return null;
     const next = stepZoom(this.currentZoom(), dir);
     if (next !== this.currentZoom()) await this.store.update(site.id, { zoom: next === 100 ? undefined : next });
-    await this.zoom(next);
+    await this.queueZoom(next);
     this.onChanged?.();
     return next;
   }
 
+  /**
+   * Mette in coda uno zoom. Se `stale` dice che nel frattempo è arrivata un'apertura più recente, uno zoom
+   * non ancora partito si salta; uno già partito finisce, e quello più recente arriva dopo di lui.
+   */
+  private queueZoom(percent: number, stale?: () => boolean): Promise<void> {
+    const run = this.zoomQueue.then(async () => {
+      if (stale?.()) return;
+      await this.zoom(percent);
+    });
+    this.zoomQueue = run.catch(() => {});
+    return run;
+  }
+
   /** Dopo aver aperto un sito: applica il suo zoom (un sito a 100 toglie quello del precedente). */
-  private async opened(site: Site): Promise<void> {
+  private async opened(site: Site, stale: () => boolean): Promise<void> {
     this.currentId = site.id;
-    await this.zoom(normalizeZoom(site.zoom)).catch(() => {});
-    this.onChanged?.();
+    await this.queueZoom(normalizeZoom(site.zoom), stale).catch(() => {});
+    if (!stale()) this.onChanged?.();
   }
 
   current(): Site | undefined {
@@ -75,7 +90,7 @@ export class Opener {
     if (this.currentId === null) return;
     this.currentId = null;
     // La home della TV torna sempre al 100%.
-    void Promise.resolve(this.zoom(100)).catch(() => {});
+    void this.queueZoom(100).catch(() => {});
     this.onChanged?.();
   }
 
@@ -95,8 +110,8 @@ export class Opener {
       if (stale()) return { ok: false, superseded: true };
       await this.go(url);
       if (stale()) return { ok: false, superseded: true };
-      await this.opened(site);
-      return { ok: true };
+      await this.opened(site, stale);
+      return stale() ? { ok: false, superseded: true } : { ok: true };
     };
     if (!site.dynamic) return finish(site.url);
     const cached = this.cache.get(site.id);

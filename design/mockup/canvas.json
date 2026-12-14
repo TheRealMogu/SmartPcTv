@@ -80,54 +80,27 @@
       "h": 900,
       "title": "PC · Impostazioni (mouse e tastiera)"
     },
-    "RemotoMedia.dc.html": {
-      "x": 0,
-      "y": 3943,
-      "w": 390,
-      "h": 844,
-      "title": "Telecomando A · Tre modi (Media)"
-    },
-    "RemotoClickpad.dc.html": {
-      "x": 470,
-      "y": 3943,
-      "w": 390,
-      "h": 844,
-      "title": "Telecomando B · Clickpad stile Apple TV"
-    },
-    "RemotoCassetto.dc.html": {
-      "x": 940,
-      "y": 3943,
-      "w": 390,
-      "h": 844,
-      "title": "Telecomando C · Trackpad + cassetto Media"
-    },
     "TVImpostazioni.dc.html": {
       "x": 0,
-      "y": 5130,
+      "y": 5226,
       "w": 1920,
       "h": 1080,
       "title": "TV · Impostazioni (a misura di televisione)"
     },
     "TVSistema.dc.html": {
       "x": 2000,
-      "y": 5130,
+      "y": 5226,
       "w": 1920,
       "h": 1080,
       "title": "TV · Sistema (timer, audio, aggiornamenti)"
     },
-    "RemotoDinamicoCatalogo.dc.html": {
-      "x": 1410,
+    "Remoto.dc.html": {
+      "x": 0,
       "y": 3943,
-      "w": 390,
-      "h": 844,
-      "title": "Telecomando dinamico · Catalogo (frecce + trackpad)"
-    },
-    "RemotoDinamicoVideo.dc.html": {
-      "x": 1880,
-      "y": 3943,
-      "w": 390,
-      "h": 844,
-      "title": "Telecomando dinamico · Video in riproduzione"
+      "w": 1100,
+      "h": 940,
+      "title": "Telecomando · prototipo cliccabile",
+      "is_interactive": true
     }
   },
   "order": [
@@ -141,13 +114,9 @@
     "Sistema.dc.html",
     "Dispositivi.dc.html",
     "PCImpostazioni.dc.html",
-    "RemotoMedia.dc.html",
-    "RemotoClickpad.dc.html",
-    "RemotoCassetto.dc.html",
     "TVImpostazioni.dc.html",
     "TVSistema.dc.html",
-    "RemotoDinamicoCatalogo.dc.html",
-    "RemotoDinamicoVideo.dc.html"
+    "Remoto.dc.html"
   ],
   "notes": {
     "n1": {
@@ -174,13 +143,13 @@
     "n4": {
       "x": 0,
       "y": 3720,
-      "text": "Telecomando v2 · tre proposte + versione dinamica (a destra)",
+      "text": "Telecomando dinamico · prototipo",
       "kind": "title1",
-      "maxW": 2270
+      "maxW": 1100
     },
     "n5": {
       "x": 0,
-      "y": 4907,
+      "y": 5003,
       "text": "TV · Impostazioni grandi (aperte dall'ingranaggio)",
       "kind": "title1",
       "maxW": 3920

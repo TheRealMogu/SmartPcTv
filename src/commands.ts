@@ -1,6 +1,6 @@
 import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
 import { DIRS, dpadMove, dpadOk, type Dir } from "./dpad.js";
-import type { Pointer, Button } from "./input.js";
+import type { PointerInput as Pointer, Button } from "./platform/types.js";
 import { mediaAction, type MediaCmd, type MediaResult } from "./media.js";
 import { stepVolume } from "./volume.js";
 

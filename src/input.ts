@@ -15,7 +15,8 @@ const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
 const SYN = "0 0 0";
 
-export type Button = "left" | "right";
+import type { Button, PointerInput } from "./platform/types.js";
+export type { Button };
 const BTN: Record<Button, number> = { left: BTN_LEFT, right: BTN_RIGHT };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +25,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Mouse virtuale via ydotoold (uinput): il cursore è quello vero del sistema,
  * visibile su qualunque pagina. Parla col demone attraverso uinput-bridge.py.
  */
-export class Pointer {
+export class Pointer implements PointerInput {
   private proc: ChildProcess | null = null;
   private wheelX = 0;
   private wheelY = 0;

@@ -11,7 +11,7 @@ import { LAUNCH_CHROME } from "./config.js";
 import { PageWatcher, readProbe, type Probe } from "./pagectx.js";
 import { execute, isOrdered, isSilent, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
-import { Pointer } from "./input.js";
+import { platform } from "./platform/index.js";
 import { isLoopbackAddr } from "./network.js";
 import { localPairAllowed } from "./access.js";
 import { cleanName } from "./devices.js";
@@ -70,7 +70,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       return createServer(h);
     },
   });
-  const pointer = new Pointer();
+  const pointer = platform().createPointer();
   const version = (() => {
     try {
       return String(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version ?? "");

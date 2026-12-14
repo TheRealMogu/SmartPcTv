@@ -71,7 +71,9 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
       if (first >= 0 && settled.slice(0, first).every(Boolean)) finish();
       else if (pending === 0) finish();
     };
-    const stopped = () => o.signal?.aborted || Date.now() - started >= budgetMs;
+    // Il timer può scattare un millisecondo prima di quanto dica Date.now(): una volta scattato, il budget è finito.
+    let expired = false;
+    const stopped = () => expired || o.signal?.aborted || Date.now() - started >= budgetMs;
     /** Un tentativo DNS/TCP già partito si lascia da parte appena scade il budget o arriva l'annullamento (il risultato vale "no"). */
     const bounded = <T>(p: Promise<T>, none: T): Promise<T> =>
       new Promise<T>((resolve) => {
@@ -81,7 +83,10 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
           o.signal?.removeEventListener("abort", onAbort);
           resolve(v);
         };
-        const t = setTimeout(() => settle(none), left);
+        const t = setTimeout(() => {
+          expired = true;
+          settle(none);
+        }, left);
         const onAbort = () => settle(none);
         o.signal?.addEventListener("abort", onAbort, { once: true });
         p.then(settle, () => settle(none));

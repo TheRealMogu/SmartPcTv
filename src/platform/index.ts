@@ -1,4 +1,6 @@
+import { darwin } from "./darwin.js";
 import { linux } from "./linux.js";
+import { win32 } from "./win32.js";
 import type { Platform } from "./types.js";
 
 let current: Platform | null = null;
@@ -16,5 +18,7 @@ export function usePlatform(p: Platform | null): void {
 
 function pick(id: string): Platform {
   if (id === "linux") return linux;
-  throw new Error(`Sistema non ancora supportato: ${id} (vedi docs/MULTIPIATTAFORMA.md)`);
+  if (id === "darwin") return darwin;
+  if (id === "win32") return win32;
+  throw new Error(`Sistema non supportato: ${id} (vedi docs/MULTIPIATTAFORMA.md)`);
 }

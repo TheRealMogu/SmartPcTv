@@ -180,7 +180,7 @@ Removes the icon, autostart and service. Data stays in `~/.config/salotto/`: del
 
 ## Roadmap
 
-Windows 11 and macOS are being studied, not in development yet. The analysis is in [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md) (Italian).
+Windows 11 and macOS: code for both exists (`src/platform/`, `install.ps1`, `install-macos.sh`) but **has not been tried on real machines**, so it is not declared supported. Status and analysis in [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md) (Italian).
 
 ## License
 

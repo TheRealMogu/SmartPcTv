@@ -1,6 +1,21 @@
 # Windows 11 e macOS: analisi
 
-Solo analisi: nessun codice di porting è stato scritto. Il documento elenca ciò che oggi è specifico di Linux, propone l'equivalente su Windows 11 e macOS e disegna lo strato `src/platform/`. Si procede solo dopo il via libera.
+Il documento elenca ciò che era specifico di Linux, propone l'equivalente su Windows 11 e macOS e disegna lo strato `src/platform/`.
+
+## Stato (dopo il via libera)
+
+| Parte | Stato |
+|---|---|
+| `src/platform/` con interfaccia unica; Linux spostato dietro di essa | Fatto, comportamento invariato, provato |
+| macOS: dati, Chrome, volume (`osascript`), sospendi/spegni (`pmset`), mouse (ponte JXA `scripts/pointer-darwin.js`), `install-macos.sh` | Scritto, **non provato su un Mac**: sono provati solo i pezzi puri (lettura del volume, ricerca di Chrome, protocollo del mouse, comandi lanciati) |
+| Windows 11: dati, Chrome, volume (`scripts/volume-win32.ps1`), sospendi/spegni, mouse (`scripts/pointer-win32.ps1`), `install.ps1` | Scritto, **non provato su un Windows**: stessa limitazione |
+| Uscita audio su Windows e macOS | Non fatta: la voce sparisce dall'interfaccia (`audio: null`) |
+| Scorciatoia globale e Wake-on-LAN su Windows e macOS | Non fatti (facoltativi) |
+| Uso di Chrome (DevTools), server, telefono, TV | Indipendenti dal sistema: invariati |
+
+Prima di dichiarare il supporto serve una prova su una macchina vera per ciascun sistema.
+
+## Analisi iniziale
 
 ## 1. Cosa è specifico di Linux oggi
 

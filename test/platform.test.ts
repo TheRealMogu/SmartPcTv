@@ -40,3 +40,55 @@ test("platform(): su un sistema senza uscite audio la voce risulta assente", () 
   assert.equal(platform().audio, null);
   usePlatform(null);
 });
+
+import { parseVolumeSettings, chromePath as macChrome, darwinVolume, darwinPower } from "../src/platform/darwin.js";
+import { parseVolume, chromePath as winChrome, win32Volume } from "../src/platform/win32.js";
+import { ScriptPointer } from "../src/platform/script-pointer.js";
+import { EventEmitter } from "node:events";
+
+test("macOS: lettura del volume, passi e Chrome", async () => {
+  assert.deepEqual(parseVolumeSettings("output volume:50, input volume:75, alert volume:100, output muted:false"), { percent: 50, muted: false });
+  assert.deepEqual(parseVolumeSettings("output volume:0, input volume:75, alert volume:100, output muted:true"), { percent: 0, muted: true });
+  assert.throws(() => parseVolumeSettings("boh"));
+  const r = recorder({ "osascript -e get volume settings": "output volume:96, input volume:1, alert volume:1, output muted:false" });
+  await darwinVolume(r.run).step(10);
+  assert.ok(r.calls.includes("osascript -e set volume output volume 100"));
+  assert.equal(macChrome(() => false, "/home/x"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+  assert.equal(macChrome((p) => p.startsWith("/home/x/"), "/home/x"), "/home/x/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+});
+
+test("macOS: sospendi e spegni usano pmset e System Events", () => {
+  const r = recorder({});
+  darwinPower(r.run).run("suspend");
+  darwinPower(r.run).run("poweroff");
+  assert.deepEqual(r.calls, ["pmset sleepnow", 'osascript -e tell application "System Events" to shut down']);
+});
+
+test("Windows: lettura del volume e ricerca di Chrome", async () => {
+  assert.deepEqual(parseVolume("45 0\r\n"), { percent: 45, muted: false });
+  assert.deepEqual(parseVolume("0 1"), { percent: 0, muted: true });
+  assert.throws(() => parseVolume("errore"));
+  const r = recorder({});
+  const run: Run = async (f, a) => (r.calls.push([f, ...a].join(" ")), { stdout: "30 0" });
+  assert.deepEqual(await win32Volume(run).step(5), { percent: 30, muted: false });
+  assert.ok(r.calls.some((c) => /volume-win32\.ps1 set 35$/.test(c)));
+  assert.equal(winChrome({ ProgramFiles: "C:\\P", LOCALAPPDATA: "C:\\L" }, () => false), "chrome.exe");
+  assert.match(winChrome({ ProgramFiles: "C:\\P", LOCALAPPDATA: "C:\\L" }, (p) => p.startsWith("C:\\L")), /^C:\\L/);
+});
+
+test("mouse a script: protocollo a righe, scroll frazionario accumulato, limiti", async () => {
+  const lines: string[] = [];
+  const stdin: any = Object.assign(new EventEmitter(), { writable: true, write: (s: string) => (lines.push(s.trim()), true), end() {} });
+  const proc: any = Object.assign(new EventEmitter(), { stdin, stderr: new EventEmitter(), exitCode: null, killed: false });
+  const p = new ScriptPointer("x", [], () => proc);
+  p.move(5.4, -3);
+  p.move(0, 0);
+  p.move(5000, -5000);
+  p.down("right");
+  p.up("right");
+  p.scroll(0, 0.6);
+  p.scroll(0, 0.6);
+  p.scroll(-2, -1);
+  await p.click();
+  assert.deepEqual(lines, ["m 5 -3", "m 1000 -1000", "d R", "u R", "w 0 1", "w -2 0", "d L", "u L"]);
+});

@@ -1,7 +1,8 @@
+import { tmpdir } from "node:os";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-export const LOCK_FILE = join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "salotto.lock");
+export const LOCK_FILE = join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "salotto.lock");
 
 /** Il processo esiste ed è davvero Salotto (non un pid riusato da altro). */
 async function isSalotto(pid: number): Promise<boolean> {

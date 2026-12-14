@@ -44,8 +44,7 @@ export async function launchChrome(): Promise<void> {
     // Cookie e password cifrati con una chiave fissa, non con quella del
     // portachiavi GNOME: i login restano validi anche se il portachiavi è
     // bloccato (login automatico, avvio da systemd) o cambia stato tra due avvii.
-    "--password-store=basic",
-    "--ozone-platform-hint=auto",
+    ...(process.platform === "linux" ? ["--password-store=basic", "--ozone-platform-hint=auto"] : []),
     "--start-fullscreen",
     "--no-first-run",
     "--no-default-browser-check",

@@ -178,7 +178,7 @@ Toglie icona, avvio automatico e servizio. I dati restano in `~/.config/salotto/
 
 ## Roadmap
 
-Windows 11 e macOS sono allo studio, non ancora in sviluppo. L'analisi è in [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
+Windows 11 e macOS: il codice per i due sistemi c'è (`src/platform/`, `install.ps1`, `install-macos.sh`) ma **non è stato provato su macchine vere**, quindi non è dichiarato supportato. Stato e analisi in [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
 
 ## Licenza
 

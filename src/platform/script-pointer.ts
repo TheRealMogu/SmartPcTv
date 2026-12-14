@@ -4,7 +4,7 @@
 //   d L|R          pulsante giù        u L|R   pulsante su
 //   w DX DY        rotellina in tacche (DY > 0 = la pagina scorre verso il basso)
 import { spawn, type ChildProcess } from "node:child_process";
-import type { Button, PointerInput } from "./types.js";
+import { clampScroll, type Button, type PointerInput } from "./types.js";
 
 export type Spawn = (file: string, args: string[]) => ChildProcess;
 const realSpawn: Spawn = (file, args) => spawn(file, args, { stdio: ["pipe", "ignore", "pipe"] });
@@ -63,8 +63,8 @@ export class ScriptPointer implements PointerInput {
     await this.click("left");
   }
   scroll(dx: number, dy: number): void {
-    this.wheelX += dx;
-    this.wheelY += dy;
+    this.wheelX = clampScroll(this.wheelX + clampScroll(dx));
+    this.wheelY = clampScroll(this.wheelY + clampScroll(dy));
     const ix = Math.trunc(this.wheelX);
     const iy = Math.trunc(this.wheelY);
     if (ix === 0 && iy === 0) return;

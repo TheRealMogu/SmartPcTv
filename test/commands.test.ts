@@ -69,3 +69,61 @@ test("media: comandi validati", async () => {
     { type: "media", action: "seekto", fraction: -0.1 }, { type: "media", action: "seekto", fraction: NaN }, { type: "media", action: ["playpause"] },
   ]) assert.equal(parseCommand(bad), null, JSON.stringify(bad));
 });
+
+// --- limiti dello scroll
+import { clampScroll, MAX_SCROLL } from "../src/platform/types.js";
+import { Pointer as LinuxPointer } from "../src/input.js";
+import { ScriptPointer } from "../src/platform/script-pointer.js";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { EventEmitter } from "node:events";
+
+test("scroll: parseCommand limita dx e dy", () => {
+  assert.deepEqual(parseCommand({ type: "scroll", dx: 1e9, dy: -1e9 }), { type: "scroll", dx: MAX_SCROLL, dy: -MAX_SCROLL });
+  assert.deepEqual(parseCommand({ type: "scroll", dy: 3.5 }), { type: "scroll", dx: 0, dy: 3.5 });
+  assert.equal(parseCommand({ type: "scroll", dx: Infinity }), null);
+  assert.equal(parseCommand({ type: "scroll", dx: NaN }), null);
+  assert.equal(clampScroll(NaN), 0);
+});
+
+test("scroll: Pointer e ScriptPointer limitano anche chi li chiama senza passare da parseCommand", () => {
+  const lines: string[] = [];
+  const fake = () => {
+    const p = new EventEmitter() as any;
+    p.stdin = Object.assign(new EventEmitter(), { writable: true, write: (l: string) => void lines.push(l.trim()), end() {} });
+    p.stderr = new EventEmitter();
+    p.exitCode = null;
+    p.killed = false;
+    return p;
+  };
+  const sp = new ScriptPointer("x", [], fake);
+  sp.scroll(1e12, -1e12);
+  sp.scroll(Infinity, NaN);
+  assert.deepEqual(lines, [`w ${MAX_SCROLL} ${-MAX_SCROLL}`]);
+  // Linux: stesso limite (si prova il calcolo senza avviare il ponte vero)
+  const sent: string[] = [];
+  const lp = new LinuxPointer() as any;
+  lp.send = (l: string) => void sent.push(l);
+  lp.scroll(1e12, 1e12);
+  assert.deepEqual(sent, [`2 8 ${-MAX_SCROLL} 2 6 ${MAX_SCROLL} 0 0 0`]);
+});
+
+test("uinput-bridge.py: un valore fuori intervallo non ferma il processo", () => {
+  // Un piccolo ricevitore su socket unix a datagrammi (Node non li sa fare) fa da ydotoold.
+  const py = `
+import os, socket, subprocess, sys, tempfile
+d = tempfile.mkdtemp()
+path = os.path.join(d, "y.sock")
+srv = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); srv.bind(path); srv.settimeout(1)
+p = subprocess.run(["python3", "-I", sys.argv[1]], input="2 8 99999999999\\n2 8 -3 0 0 0\\n", text=True, capture_output=True, env={**os.environ, "YDOTOOL_SOCKET": path})
+n = 0
+try:
+    while True:
+        srv.recv(64); n += 1
+except socket.timeout:
+    pass
+print(p.returncode, n, "uinput-bridge" in p.stderr)
+`;
+  const r = spawnSync("python3", ["-I", "-c", py, join(process.cwd(), "scripts", "uinput-bridge.py")], { encoding: "utf8" });
+  assert.equal(r.stdout.trim(), "0 2 True", r.stderr);
+});

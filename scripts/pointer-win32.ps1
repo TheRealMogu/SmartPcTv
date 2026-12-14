@@ -22,6 +22,8 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       'd' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RD } else { $LD }), 0, 0, 0, [UIntPtr]::Zero); $held[$(if ($t[1] -eq 'R') { 'R' } else { 'L' })] = $true }
       'u' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RU } else { $LU }), 0, 0, 0, [UIntPtr]::Zero); $held.Remove($(if ($t[1] -eq 'R') { 'R' } else { 'L' })) }
       'w' {
+        # Al massimo 50 tacche per comando (stesso limite del server)
+        $t[1] = [Math]::Max(-50, [Math]::Min(50, [int]$t[1])); $t[2] = [Math]::Max(-50, [Math]::Min(50, [int]$t[2]))
         # DY > 0: la pagina scorre verso il basso = rotellina indietro (valore negativo)
         if ([int]$t[2] -ne 0) { [Mouse]::mouse_event($WHEEL, 0, 0, -120 * [int]$t[2], [UIntPtr]::Zero) }
         if ([int]$t[1] -ne 0) { [Mouse]::mouse_event($HWHEEL, 0, 0, 120 * [int]$t[1], [UIntPtr]::Zero) }

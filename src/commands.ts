@@ -1,6 +1,6 @@
 import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
 import { DIRS, dpadMove, dpadOk, type Dir } from "./dpad.js";
-import type { PointerInput as Pointer, Button } from "./platform/types.js";
+import { clampScroll, type PointerInput as Pointer, type Button } from "./platform/types.js";
 import { mediaAction, type MediaCmd, type MediaResult } from "./media.js";
 import { stepVolume } from "./volume.js";
 
@@ -55,7 +55,7 @@ export function parseCommand(raw: unknown): Command | null {
     }
     case "scroll": {
       const dx = num(o.dx, 0), dy = num(o.dy, 0);
-      return dx === null || dy === null ? null : { type: "scroll", dx, dy };
+      return dx === null || dy === null ? null : { type: "scroll", dx: clampScroll(dx), dy: clampScroll(dy) };
     }
     case "click":
     case "down":

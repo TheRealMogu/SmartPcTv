@@ -1,6 +1,11 @@
 // Interfaccia unica verso il sistema operativo. Il resto del programma non conosce
 // ydotool, wpctl, systemctl, osascript o PowerShell: parla solo con Platform.
 
+/** Tacche di rotellina al massimo per un solo comando, per asse: oltre è un errore o un abuso, non un gesto. */
+export const MAX_SCROLL = 50;
+/** Limita una tacca a ±MAX_SCROLL; i valori non numerici valgono 0. */
+export const clampScroll = (v: number): number => (Number.isFinite(v) ? Math.max(-MAX_SCROLL, Math.min(MAX_SCROLL, v)) : 0);
+
 export type Button = "left" | "right";
 export type PowerAction = "suspend" | "poweroff";
 

@@ -29,7 +29,9 @@ function handle(line) {
     drag = down ? t[1] : null;
   } else if (t[0] === "w") {
     // DY > 0: la pagina scorre verso il basso = rotellina verso il basso (valore negativo in CoreGraphics)
-    const e = $.CGEventCreateScrollWheelEvent($(), $.kCGScrollEventUnitLine, 2, -Number(t[2]), -Number(t[1]));
+    // Al massimo 50 tacche per comando (stesso limite del server).
+    const lim = (v) => Math.max(-50, Math.min(50, Math.trunc(Number(v)) || 0));
+    const e = $.CGEventCreateScrollWheelEvent($(), $.kCGScrollEventUnitLine, 2, -lim(t[2]), -lim(t[1]));
     $.CGEventPost($.kCGHIDEventTap, e);
   }
 }

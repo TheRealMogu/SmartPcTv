@@ -15,7 +15,7 @@ const BTN_LEFT = 0x110;
 const BTN_RIGHT = 0x111;
 const SYN = "0 0 0";
 
-import type { Button, PointerInput } from "./platform/types.js";
+import { clampScroll, type Button, type PointerInput } from "./platform/types.js";
 export type { Button };
 const BTN: Record<Button, number> = { left: BTN_LEFT, right: BTN_RIGHT };
 
@@ -87,8 +87,8 @@ export class Pointer implements PointerInput {
    * dy > 0 = la pagina scorre verso il basso.
    */
   scroll(dx: number, dy: number): void {
-    this.wheelX += dx;
-    this.wheelY += dy;
+    this.wheelX = clampScroll(this.wheelX + clampScroll(dx));
+    this.wheelY = clampScroll(this.wheelY + clampScroll(dy));
     const ix = Math.trunc(this.wheelX);
     const iy = Math.trunc(this.wheelY);
     if (ix === 0 && iy === 0) return;

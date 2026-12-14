@@ -87,7 +87,7 @@ function makeAddTile() {
   label.className = "label";
   label.textContent = "Aggiungi";
   el.append(art, label);
-  el.addEventListener("click", () => { location.href = "/app#nuovo-sito"; });
+  el.addEventListener("click", () => { location.href = "/tv/settings#nuovo"; });
   return { el, name: "Aggiungi sito", domain: "Si apre il modulo nelle impostazioni" };
 }
 
@@ -145,7 +145,11 @@ async function connect() {
       // Il QR compare da solo SOLO se nessun telefono è abbinato (e non l'hai già chiuso).
       // Con un telefono abbinato non compare mai da solo, nemmeno se è spento.
       lastQrPrompt = msg.qrPrompt;
-      if (msg.qrPrompt && modalKind === null && !autoOpened) {
+      if (location.hash === "#qr" && modalKind === null && !autoOpened) {
+        history.replaceState(null, "", "/tv");
+        autoOpened = true;
+        openPairing();
+      } else if (msg.qrPrompt && modalKind === null && !autoOpened) {
         autoOpened = true;
         openPairing();
       }
@@ -342,8 +346,8 @@ function openPower() {
 }
 
 $("btn-qr").addEventListener("click", () => openPairing());
-// Impostazioni complete sul PC: stessa scheda di Chrome, con il tasto Home per tornare qui.
-$("btn-settings").addEventListener("click", () => { location.href = "/app"; });
+// Impostazioni a misura di TV (frecce + OK), anche col mouse del PC; il tasto Home torna qui.
+$("btn-settings").addEventListener("click", () => { location.href = "/tv/settings"; });
 $("btn-power").addEventListener("click", openPower);
 
 

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it" data-salotto-nav>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salotto · Impostazioni</title>
+<link rel="stylesheet" href="/tv/settings.css">
+</head>
+<body class="tv">
+<div id="stage">
+  <header class="top">
+    <div class="left">
+      <button id="btn-home" class="pill nav-h" type="button" data-zone="head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
+      <h1>Impostazioni</h1>
+    </div>
+    <div class="right">
+      <button id="btn-mode" class="pill nav-h" type="button" data-zone="head" aria-pressed="false">Modo compatto</button>
+      <div class="phone"><span id="phone-dot" class="dot"></span><span id="phone-text">Nessun telefono collegato</span></div>
+    </div>
+  </header>
+  <div class="body">
+    <nav id="nav" aria-label="Sezioni"></nav>
+    <section id="pane" aria-live="polite"></section>
+  </div>
+  <footer class="hints" id="hints">Frecce: spostati · OK: scegli · Indietro: torna · Il mouse del PC funziona come sempre</footer>
+  <div id="toast" class="toast" role="status"></div>
+  <div id="modal" class="modal" hidden></div>
+</div>
+<script type="module" src="/tv/settings.js"></script>
+</body>
+</html>

@@ -122,6 +122,12 @@ test("con il token di Questo PC le rotte rispondono", async () => {
   assert.equal((await http("GET", "/api/system", { token: pcToken() })).status, 200);
 });
 
+test("impostazioni TV: pagina servita e marcata come a navigazione propria", async () => {
+  const r = await http("GET", "/tv/settings");
+  assert.equal(r.status, 200);
+  assert.match(String(r.body), /data-salotto-nav/);
+});
+
 test("timer di spegnimento: valori ammessi 0/30/60/90, lo stato lo riporta", async () => {
   const t = pcToken();
   assert.equal((await http("POST", "/api/system/timer", { token: t, json: { minutes: 45 } })).status, 400);

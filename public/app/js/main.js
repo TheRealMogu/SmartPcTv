@@ -3,11 +3,9 @@ import { toast } from "./dom.js";
 import { back, go, register, reset, setRootBack } from "./router.js";
 import { h, icon } from "./dom.js";
 import { setupKeepAwake } from "./wake.js";
-import { trackpadScreen } from "../screens/trackpad.js";
-import { keyboardScreen } from "../screens/keyboard.js";
+import { remoteScreen } from "../screens/remote.js";
 import { settingsScreen } from "../screens/settings.js";
 import { padSettingsScreen } from "../screens/padSettings.js";
-import { quickKeysScreen } from "../screens/quickKeys.js";
 import { systemScreen } from "../screens/system.js";
 import { pairScreen } from "../screens/pair.js";
 import { sitesScreen } from "../screens/sites.js";
@@ -15,11 +13,9 @@ import { backgroundScreen } from "../screens/background.js";
 import { siteFormScreen } from "../screens/siteForm.js";
 import { devicesScreen } from "../screens/devices.js";
 
-register("trackpad", trackpadScreen);
-register("keyboard", keyboardScreen);
+register("remote", remoteScreen);
 register("settings", settingsScreen);
 register("padSettings", padSettingsScreen);
-register("quickKeys", quickKeysScreen);
 register("system", systemScreen);
 register("pair", pairScreen);
 register("sites", sitesScreen);
@@ -64,7 +60,7 @@ if (store.token) {
       go("sites");
       go("siteForm", {});
     }
-  } else reset("trackpad");
+  } else reset("remote");
   connect();
 } else {
   reset("pair", { error: fromQr.error });

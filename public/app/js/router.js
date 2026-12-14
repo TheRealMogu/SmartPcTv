@@ -30,7 +30,7 @@ export function back() {
   const prev = stack.pop();
   if (prev) show(prev);
   else if (rootBack) rootBack();
-  else if (current?.name !== "trackpad") show({ name: "trackpad", params: {} });
+  else if (current?.name !== "remote") show({ name: "remote", params: {} });
 }
 
 /** Riparte da una schermata, svuotando la pila. */

@@ -29,6 +29,13 @@ const NS = "http://www.w3.org/2000/svg";
 const ICONS = {
   grid: ["M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"],
   back: ["M19 12H5M12 19l-7-7 7-7"],
+  backBig: ["M15 6l-6 6 6 6"],
+  playPause: [
+    { tag: "path", d: "M5 5l9 7-9 7z", fill: "currentColor", stroke: "none" },
+    { tag: "rect", x: 15, y: 5, width: 2.5, height: 14, rx: 1, fill: "currentColor", stroke: "none" },
+    { tag: "rect", x: 19, y: 5, width: 2.5, height: 14, rx: 1, fill: "currentColor", stroke: "none" },
+  ],
+  cursor: ["M5 3l14 7-6 2-2 6z"],
   home: ["M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"],
   keyboard: [{ tag: "rect", x: 3, y: 6, width: 18, height: 12, rx: 2 }, "M7 10h.01M11 10h.01M15 10h.01M7 14h10"],
   volDown: ["M10 5L5 9H2v6h3l5 4zM15 12h6"],
@@ -41,12 +48,6 @@ const ICONS = {
   grip: ["M4 7h16M4 12h16M4 17h16"],
   minus: [{ tag: "circle", cx: 12, cy: 12, r: 9 }, "M8 12h8"],
   plus: ["M12 5v14M5 12h14"],
-  play: ["M7 4l13 8-13 8z"],
-  pause: ["M8 4v16M16 4v16"],
-  fullscreen: ["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
-  subs: [{ tag: "rect", x: 3, y: 5, width: 18, height: 14, rx: 2 }, "M7 12h4M13 12h4M7 15h2M12 15h5"],
-  next: ["M5 5l9 7-9 7zM18 5v14"],
-  search: [{ tag: "circle", cx: 11, cy: 11, r: 6 }, "M20 20l-4.5-4.5"],
 };
 
 export function icon(name, size = 24, cls) {

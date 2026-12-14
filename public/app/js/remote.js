@@ -1,23 +1,17 @@
-// Superficie del telecomando: un dito = cursore relativo / scatto / tocco (logica in surface.js),
-// due dita = scorrimento, mouse del PC = come un dito, rotellina = scorrimento, tasto destro = clic destro.
-import { Surface, flickAction, tapAction, CURSOR_HIDE_MS } from "./surface.js";
+// Collega i tocchi della superficie ai comandi per il PC (la logica di un dito sta in surface.js).
+import { Surface } from "./surface.js";
 import { send } from "./net.js";
+import { tick } from "./haptics.js";
 
 const FLUSH_MS = 16; // circa 60 Hz
+const PX_PER_NOTCH = 28; // scorrimento a due dita: pixel del dito per una tacca della rotellina
 
 /**
- * @param el        elemento che riceve i tocchi
- * @param ctl       { getPanel(): string, getGain(): number, onVolume(delta) }
+ * @param el   elemento che riceve i tocchi
+ * @param ctl  { isMouse(): boolean, getGain(): number }
  */
 export function createRemoteSurface(el, ctl) {
   let mx = 0, my = 0, sx = 0, sy = 0;
-  let cursorVisible = false;
-  let hideTimer = 0;
-  const showCursor = () => {
-    cursorVisible = true;
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => (cursorVisible = false), CURSOR_HIDE_MS);
-  };
 
   const flush = () => {
     const ix = Math.trunc(mx), iy = Math.trunc(my);
@@ -35,34 +29,27 @@ export function createRemoteSurface(el, ctl) {
 
   const surface = new Surface(
     {
+      // Il cursore non vibra mai.
       onMove: (dx, dy) => {
         const g = ctl.getGain();
         mx += dx * g;
         my += dy * g;
-        showCursor();
       },
-      onFlick: (dx, dy) => {
-        const a = flickAction(ctl.getPanel(), dx, dy);
-        if (a.kind === "dir") send({ type: "nav", action: "dir", dir: a.dir });
-        else if (a.kind === "seek") send({ type: "media", action: "seek", delta: a.delta });
-        else if (a.kind === "volume") ctl.onVolume(a.delta);
+      onSwipe: (dir) => {
+        if (send({ type: "nav", action: "dir", dir })) tick();
       },
-      onTap: () => {
-        flush();
-        const a = tapAction(ctl.getPanel(), cursorVisible);
-        if (a === "ok") send({ type: "nav", action: "ok" });
-        else if (a === "playpause") send({ type: "media", action: "playpause" });
-        else {
+      onTap: (mouse) => {
+        if (mouse) {
+          flush();
           send({ type: "click", button: "left" });
-          showCursor();
-        }
+        } else if (send({ type: "nav", action: "ok" })) tick();
       },
     },
-    () => ctl.getPanel(),
+    ctl.isMouse,
   );
 
   const touching = (v) => el.classList.toggle("touching", v);
-  let two = null; // due dita: centro precedente
+  let two = null; // due dita: centro precedente. Resta finché non si alzano tutte, così l'ultimo dito non fa un gesto suo.
   const centre = (ts) => ({ x: (ts[0].clientX + ts[1].clientX) / 2, y: (ts[0].clientY + ts[1].clientY) / 2 });
 
   const onStart = (e) => {
@@ -71,7 +58,7 @@ export function createRemoteSurface(el, ctl) {
     if (e.touches.length >= 2) {
       surface.cancel();
       two = centre(e.touches);
-    } else if (e.touches.length === 1) {
+    } else {
       const t = e.touches[0];
       surface.down(t.clientX, t.clientY, e.timeStamp);
     }
@@ -80,23 +67,25 @@ export function createRemoteSurface(el, ctl) {
     e.preventDefault();
     if (e.touches.length >= 2 && two) {
       const c = centre(e.touches);
-      sx += -(c.x - two.x) / 28;
-      sy += -(c.y - two.y) / 28;
+      if (ctl.isMouse()) {
+        sx -= (c.x - two.x) / PX_PER_NOTCH;
+        sy -= (c.y - two.y) / PX_PER_NOTCH;
+      }
       two = c;
     } else if (e.touches.length === 1 && !two) {
       const t = e.touches[0];
-      surface.move(t.clientX, t.clientY, e.timeStamp);
+      surface.move(t.clientX, t.clientY);
     }
   };
   const onEnd = (e) => {
     e.preventDefault();
-    if (e.touches.length === 0) {
-      const t = e.changedTouches[0];
-      if (!two && t) surface.up(t.clientX, t.clientY, e.timeStamp);
-      two = null;
-      surface.cancel();
-      touching(false);
-    }
+    if (e.touches.length >= 2) two = centre(e.touches); // tre dita → due: il centro si sposta, la pagina no
+    if (e.touches.length > 0) return;
+    const t = e.changedTouches[0];
+    if (!two && t) surface.up(t.clientX, t.clientY, e.timeStamp);
+    two = null;
+    surface.cancel();
+    touching(false);
   };
   const onCancel = () => {
     surface.cancel();
@@ -109,14 +98,14 @@ export function createRemoteSurface(el, ctl) {
   el.addEventListener("touchend", onEnd, opts);
   el.addEventListener("touchcancel", onCancel, opts);
 
-  // Dal PC (impostazioni o prova): il mouse si comporta come un dito.
+  // Da un computer (prova): il mouse si comporta come un dito.
   let mouseDown = false;
   el.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
     mouseDown = true;
     surface.down(e.clientX, e.clientY, e.timeStamp);
   });
-  const mm = (e) => mouseDown && surface.move(e.clientX, e.clientY, e.timeStamp);
+  const mm = (e) => mouseDown && surface.move(e.clientX, e.clientY);
   const mu = (e) => {
     if (!mouseDown) return;
     mouseDown = false;
@@ -124,31 +113,14 @@ export function createRemoteSurface(el, ctl) {
   };
   addEventListener("mousemove", mm);
   addEventListener("mouseup", mu);
-  el.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    send({ type: "click", button: "right" });
-  });
-  el.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      sy += e.deltaY / 40;
-      sx += e.deltaX / 40;
-    },
-    { passive: false },
-  );
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
 
   return {
     destroy() {
       clearInterval(timer);
-      clearTimeout(hideTimer);
       removeEventListener("mousemove", mm);
       removeEventListener("mouseup", mu);
       surface.cancel();
-    },
-    /** Test: il cursore risulta visibile? */
-    get cursorVisible() {
-      return cursorVisible;
     },
   };
 }

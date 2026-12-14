@@ -1,21 +1,13 @@
 // Superficie del telecomando: logica pura (niente DOM, niente tempo reale) per poterla provare.
-// Riproduce design/mockup/Remoto.dc.html: trascinamento = cursore relativo, tocco = clic/OK/play,
-// scatto veloce = freccia / ±10 s / volume. Nei primi 260 ms con Frecce o Media il movimento resta
-// in attesa, così scatto e trascinamento non si confondono.
+// Riproduce design/mockup/Remoto.dc.html. Due soli comportamenti, scelti dall'interruttore Mouse:
+//   spento  scorrimento (>= 30 px) = una freccia, tocco = OK. Un passo per scorrimento, quando il dito si alza.
+//   acceso  trackpad relativo: trascina = cursore, tocco = clic, due dita = scorri (in remote.js).
 
-export const FLICK_DIST = 36; // px del dito
-export const FLICK_MS = 260;
+export const SWIPE_DIST = 30; // px del dito
 export const TAP_DIST = 10;
-export const TAP_MS = 320;
-export const GATE_MS = 260;
-export const CURSOR_HIDE_MS = 3000;
-export const MIN_STEP = 0.5; // px: sotto, non è un movimento
-
-/** Pannelli (e quindi comportamento della superficie). */
-export const PANELS = ["pad", "catalogo", "video", "testo"];
-
-/** Pannelli in cui lo scatto ha un significato: lì i primi 260 ms sono riservati. */
-export const isGated = (panel) => panel === "catalogo" || panel === "video";
+export const TAP_MS = 350;
+/** Mouse: sotto questa distanza il cursore resta fermo, così un tocco un po' mosso clicca dove si era puntato. */
+export const MOVE_START = 4;
 
 /** Quanti pixel del dito servono per attraversare tutta la larghezza dello schermo, dalla sensibilità 1-10. Default (5) = 300. */
 const FINGER_PX = [600, 500, 400, 340, 300, 260, 220, 190, 165, 140];
@@ -29,74 +21,55 @@ export function cursorGain(level, screenWidth = 1920) {
   return Math.max(1, screenWidth) / fingerPxForWidth(level);
 }
 
-/**
- * Scelta del pannello. In Auto segue il contesto letto dal server; da solo, a mano, resta fisso.
- * Il pulsante Tastiera (kbd) forza il pannello Testo.
- */
-export function panelFor({ mode, ctx, kbd }) {
-  if (kbd) return "testo";
-  if (mode === "auto") return { catalogo: "catalogo", video: "video", testo: "testo", pagina: "pad" }[ctx] ?? "pad";
-  return { trackpad: "pad", frecce: "catalogo", media: "video" }[mode] ?? "pad";
-}
-
-export const CTX_NAMES = { catalogo: "Catalogo", video: "Video", testo: "Testo", pagina: "Pagina" };
-/** Annulla del toast: il modo manuale equivalente al contesto che c'era prima. */
-export const UNDO_MODE = { catalogo: "frecce", video: "media", pagina: "trackpad", testo: "trackpad" };
-
-/** Cosa fa un tocco sulla superficie. */
-export function tapAction(panel, cursorVisible) {
-  if (cursorVisible) return "click";
-  if (panel === "catalogo") return "ok";
-  if (panel === "video") return "playpause";
-  return "click";
-}
-
-/** Cosa fa uno scatto: { kind: "dir"|"seek"|"volume"|null, ... } */
-export function flickAction(panel, dx, dy) {
-  const horizontal = Math.abs(dx) > Math.abs(dy);
-  if (panel === "catalogo") return { kind: "dir", dir: horizontal ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up" };
-  if (panel === "video") return horizontal ? { kind: "seek", delta: dx > 0 ? 10 : -10 } : { kind: "volume", delta: dy < 0 ? 5 : -5 };
-  return { kind: null };
+/** Direzione di uno scorrimento: l'asse in cui il dito ha fatto più strada. */
+export function swipeDir(dx, dy) {
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
 }
 
 /**
  * Un dito sulla superficie. `now` è sempre passato da fuori (millisecondi).
- * Uscite: onMove(dx, dy) in pixel del dito, onFlick(dx, dy), onTap().
+ * Uscite: onMove(dx, dy) in pixel del dito (solo Mouse), onSwipe(dir) (solo frecce), onTap().
  */
 export class Surface {
-  constructor(out, getPanel) {
+  constructor(out, isMouse) {
     this.out = out;
-    this.getPanel = getPanel;
+    this.isMouse = isMouse;
     this.p = null;
   }
 
   down(x, y, now) {
-    this.p = { x, y, lx: x, ly: y, t: now, moved: false };
+    // Il modo si fissa quando il dito si appoggia: non cambia a metà gesto.
+    this.p = { x, y, lx: x, ly: y, t: now, far: 0, mouse: this.isMouse(), moving: false };
   }
 
-  move(x, y, now) {
+  move(x, y) {
     const p = this.p;
     if (!p) return;
+    p.far = Math.max(p.far, Math.hypot(x - p.x, y - p.y));
+    if (!p.mouse) return;
+    if (!p.moving) {
+      if (p.far < MOVE_START) return;
+      p.moving = true;
+      p.lx = x;
+      p.ly = y;
+      return;
+    }
     const dx = x - p.lx;
     const dy = y - p.ly;
     p.lx = x;
     p.ly = y;
-    if (isGated(this.getPanel()) && now - p.t < GATE_MS) return; // riservato allo scatto
-    if (Math.abs(dx) + Math.abs(dy) < MIN_STEP) return;
-    p.moved = true;
-    this.out.onMove(dx, dy);
+    if (dx !== 0 || dy !== 0) this.out.onMove(dx, dy);
   }
 
   up(x, y, now) {
     const p = this.p;
     if (!p) return;
+    this.move(x, y);
     this.p = null;
+    if (p.far < TAP_DIST && now - p.t < TAP_MS) return this.out.onTap(p.mouse);
     const dx = x - p.x;
     const dy = y - p.y;
-    const dist = Math.hypot(dx, dy);
-    const dt = now - p.t;
-    if (!p.moved && dist > FLICK_DIST && dt < FLICK_MS) return this.out.onFlick(dx, dy);
-    if (!p.moved && dist < TAP_DIST && dt < TAP_MS) return this.out.onTap();
+    if (!p.mouse && Math.hypot(dx, dy) >= SWIPE_DIST) this.out.onSwipe(swipeDir(dx, dy));
   }
 
   cancel() {

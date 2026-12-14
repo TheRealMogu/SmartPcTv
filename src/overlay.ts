@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
-import { DEBUG_HOST, DEBUG_PORT, HOST, PORT } from "./config.js";
+import { HOST, PORT } from "./config.js";
 import { dpadSource } from "./dpad.js";
+import { verifyBrowser } from "./chrome.js";
 
 /** Nome casuale a ogni avvio: una pagina non può indovinarlo (e lo script lo toglie comunque da window). */
 export const BINDING = `_s${randomBytes(12).toString("hex")}`;
@@ -54,8 +55,8 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
   };
 
   const connect = async (): Promise<void> => {
-    const res = await fetch(`http://${DEBUG_HOST}:${DEBUG_PORT}/json/version`, { signal: AbortSignal.timeout(1500) });
-    const { webSocketDebuggerUrl } = (await res.json()) as { webSocketDebuggerUrl: string };
+    // Si inietta solo nel Chrome di Salotto (profilo dedicato): altrimenti si riprova più tardi.
+    const webSocketDebuggerUrl = await verifyBrowser();
     const code = await loadSource();
     const dpad = await dpadSource();
     const sock = new WebSocket(webSocketDebuggerUrl);

@@ -19,6 +19,61 @@ async function getJson<T>(path: string, timeoutMs = 1500): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** L'indirizzo è la home di Salotto (o una sua pagina): `/tv`, `/tv/…`, `/tv?…`, `/tv#…`. */
+export function isHomeUrl(url: string, home: string = TV_URL): boolean {
+  return url === home || (url.startsWith(home) && "/?#".includes(url[home.length]!));
+}
+
+/** Gli argomenti con cui è partito Chrome dicono che è quello di Salotto: profilo dedicato e porta di debug nostra. */
+export function ownsProfile(args: string[], profile: string = CHROME_PROFILE_DIR, port: number = DEBUG_PORT): boolean {
+  return args.includes(`--user-data-dir=${profile}`) && args.includes(`--remote-debugging-port=${port}`);
+}
+
+/**
+ * Sceglie la scheda gestita da Salotto. Prima quella già riconosciuta (per id); altrimenti l'unica
+ * pagina sulla home di Salotto. Mai "la prima che capita": nel dubbio ritorna null.
+ */
+export function pickManagedTab(pages: Target[], managedId: string | null, home: string = TV_URL): Target | null {
+  const usable = pages.filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
+  if (managedId) {
+    const known = usable.find((t) => t.id === managedId);
+    if (known) return known;
+  }
+  const homes = usable.filter((t) => isHomeUrl(t.url, home));
+  return homes.length === 1 ? homes[0]! : null;
+}
+
+/** Una sola verifica per ogni avvio di Chrome (l'indirizzo del browser è diverso a ogni avvio). */
+let verifiedBrowser: string | null = null;
+
+/**
+ * Il Chrome sulla porta di debug è quello avviato da Salotto col profilo dedicato? Lo si chiede a Chrome
+ * stesso (Browser.getBrowserCommandLine). Se non si riesce a verificarlo: no. Nel dubbio non si comanda nulla.
+ */
+export async function verifyBrowser(): Promise<string> {
+  const v = await getJson<{ webSocketDebuggerUrl?: string }>("/json/version");
+  const url = v.webSocketDebuggerUrl;
+  if (!url) throw new Error("Chrome non espone il suo indirizzo DevTools");
+  if (verifiedBrowser === url) return url;
+  const args = await new Promise<string[]>((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const t = setTimeout(() => (ws.close(), reject(new Error("verifica di Chrome: timeout"))), 3000);
+    ws.once("open", () => ws.send(JSON.stringify({ id: 1, method: "Browser.getBrowserCommandLine" })));
+    ws.once("error", (e) => (clearTimeout(t), reject(e)));
+    ws.on("message", (raw) => {
+      const m = JSON.parse(raw.toString()) as { id?: number; result?: { arguments?: string[] }; error?: { message: string } };
+      if (m.id !== 1) return;
+      clearTimeout(t);
+      ws.close();
+      if (m.error || !Array.isArray(m.result?.arguments)) reject(new Error("verifica di Chrome non riuscita"));
+      else resolve(m.result!.arguments!);
+    });
+  });
+  if (!ownsProfile(args)) throw new Error(`il Chrome sulla porta ${DEBUG_PORT} non è quello di Salotto: non lo comando`);
+  verifiedBrowser = url;
+  return url;
+}
+
 /** true se un Chrome risponde sulla porta di debug locale. */
 export async function chromeAlive(): Promise<boolean> {
   try {
@@ -66,7 +121,16 @@ async function waitAlive(timeoutMs: number): Promise<boolean> {
 
 /** Se Chrome è già su, lo riusa; altrimenti lo lancia e aspetta la porta. */
 export async function ensureChrome(): Promise<boolean> {
-  if (await chromeAlive()) return true;
+  if (await chromeAlive()) {
+    // Una porta di debug occupata da un altro Chrome (o da altro) non si usa e non si riempie con un secondo Chrome.
+    try {
+      await verifyBrowser();
+      return true;
+    } catch (e) {
+      console.error(`[chrome] ${(e as Error).message}`);
+      return false;
+    }
+  }
   console.log("[chrome] non attivo, lo lancio col profilo dedicato");
   await launchChrome();
   const ok = await waitAlive(15_000);
@@ -97,12 +161,35 @@ export function watchChrome(): () => void {
   };
 }
 
+let managedId: string | null = null;
+
+/** La scheda di Salotto, mai un'altra. Se non c'è più, ne apre una nuova sulla home (solo in un Chrome verificato). */
 async function pageTarget(): Promise<Target> {
-  const targets = await getJson<Target[]>("/json/list");
-  const pages = targets.filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  const tab = pages.find((t) => t.url.startsWith(TV_URL)) ?? pages[0];
-  if (!tab) throw new Error("nessuna scheda aperta in Chrome");
+  await verifyBrowser();
+  const list = async () => getJson<Target[]>("/json/list");
+  let tab = pickManagedTab(await list(), managedId);
+  if (!tab) {
+    const known = managedId;
+    managedId = null;
+    if (known === null) {
+      // Primo riconoscimento ambiguo (zero o più schede sulla home): se zero, se ne apre una nostra.
+      const homes = (await list()).filter((t) => t.type === "page" && isHomeUrl(t.url));
+      if (homes.length > 1) throw new Error("più schede sulla home di Salotto: non so quale comandare");
+    }
+    const res = await fetch(`${DEBUG_BASE}/json/new?${encodeURIComponent(TV_URL)}`, { method: "PUT", signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error("non riesco ad aprire la scheda di Salotto");
+    const created = (await res.json()) as Target;
+    tab = created.webSocketDebuggerUrl ? created : (await list()).find((t) => t.id === created.id) ?? null;
+    if (!tab) throw new Error("scheda di Salotto non trovata");
+  }
+  managedId = tab.id;
   return tab;
+}
+
+/** Solo per le prove. */
+export function resetManagedTab(): void {
+  managedId = null;
+  verifiedBrowser = null;
 }
 
 interface Pending {

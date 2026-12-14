@@ -58,6 +58,16 @@ async function signature(): Promise<string | null> {
   }
 }
 
+/** Pagine di Salotto con navigazione propria (impostazioni TV): marcano <html data-salotto-nav>. Solo i tasti. */
+async function selfNav(): Promise<boolean> {
+  try {
+    const r = (await cdp("Runtime.evaluate", { expression: 'document.documentElement.hasAttribute("data-salotto-nav")', returnByValue: true })) as { result?: { value?: unknown } };
+    return r.result?.value === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Una freccia. Con `siteNav` (il sito ha la sua navigazione) solo il tasto freccia vero.
  * Altrimenti: prima il tasto freccia alla pagina; se la pagina non reagisce (non cambia né il
@@ -65,7 +75,7 @@ async function signature(): Promise<string | null> {
  * il focus tra le card cliccabili e disegna l'anello.
  */
 export async function dpadMove(dir: Dir, siteNav: boolean): Promise<void> {
-  if (siteNav) return pressKey(KEY[dir]);
+  if (siteNav || (await selfNav())) return pressKey(KEY[dir]);
   const before = await signature();
   await pressKey(KEY[dir]);
   if (before === null) return; // la pagina non risponde alle letture: i tasti sono tutto ciò che si può fare
@@ -79,7 +89,7 @@ export async function dpadMove(dir: Dir, siteNav: boolean): Promise<void> {
  * pagina; se nemmeno così cambia nulla, si mostra l'anello dal centro (il prossimo OK clicca).
  */
 export async function dpadOk(siteNav: boolean): Promise<void> {
-  if (siteNav) return pressKey("Enter");
+  if (siteNav || (await selfNav())) return pressKey("Enter");
   const st = await call("active");
   if (st && st !== "missing" && (st as { active?: boolean }).active) {
     const r = await call("ok");

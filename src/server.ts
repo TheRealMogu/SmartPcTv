@@ -17,6 +17,9 @@ import { localPairAllowed } from "./access.js";
 import { cleanName } from "./devices.js";
 import { makePairing } from "./pairing.js";
 import { canDo, schedule } from "./power.js";
+import { SleepTimer, parseMinutes } from "./sleeptimer.js";
+import { listSinks, setDefaultSink } from "./audio.js";
+import { readFileSync } from "node:fs";
 import { FailureLimiter, normalizeBackground } from "./settings.js";
 import { Opener, realResolverDeps } from "./opener.js";
 import type { TldStore } from "./tlds.js";
@@ -68,6 +71,15 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     },
   });
   const pointer = new Pointer();
+  const version = (() => {
+    try {
+      return String(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version ?? "");
+    } catch {
+      return "";
+    }
+  })();
+  // Timer di spegnimento: allo scadere il PC va in sospensione.
+  const sleepTimer = new SleepTimer(() => schedule("suspend"), () => ctx.pushState());
 
   // Lettura della scheda attiva (contesto e video) solo finché c'è un telefono collegato.
   const watcher = new PageWatcher((st) => ctx.broadcast({ type: "page", ...st }, "phones"), seed.pageRead ?? readProbe);
@@ -124,6 +136,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         currentZoom: opener.currentZoom(),
         background: s.background,
         address: l ? `${l.ip}:${port}` : null,
+        sleepTimer: sleepTimer.view(),
       });
     },
     kickDevice: (id) => {
@@ -186,6 +199,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   app.get("/app", (_req, reply) => reply.sendFile("app/index.html"));
   app.get("/app/", (_req, reply) => reply.sendFile("app/index.html"));
   app.get("/tv", (_req, reply) => reply.sendFile("tv/index.html"));
+  app.get("/tv/settings", (_req, reply) => reply.sendFile("tv/settings.html"));
 
   // --- navigazione (anche per script locali e scorciatoia GNOME)
   const nav = (action: () => Promise<unknown>) => async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -278,7 +292,27 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       port,
       canSuspend,
       canPowerOff,
+      version,
+      sleepTimer: sleepTimer.view(),
     };
+  });
+  app.post("/api/system/timer", async (req, reply) => {
+    const m = parseMinutes(((req.body ?? {}) as Record<string, unknown>).minutes);
+    if (m === null) return reply.code(400).send({ ok: false, error: "Valori ammessi: 0, 30, 60, 90" });
+    sleepTimer.set(m);
+    return { ok: true, sleepTimer: sleepTimer.view() };
+  });
+  app.get("/api/audio", async () => {
+    try {
+      return { ok: true, sinks: await listSinks() };
+    } catch {
+      return { ok: false, sinks: [] };
+    }
+  });
+  app.post("/api/audio/default", async (req, reply) => {
+    const id = ((req.body ?? {}) as Record<string, unknown>).id;
+    const ok = typeof id === "number" && (await setDefaultSink(id).catch(() => false));
+    return ok ? { ok: true, sinks: await listSinks() } : reply.code(400).send({ ok: false, error: "Uscita non valida" });
   });
   const power = (action: "suspend" | "poweroff" | "quit") => async () => {
     if (action === "quit") setTimeout(() => void seed.quit(), 300);
@@ -482,6 +516,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     close: async () => {
       clearInterval(lanTimer);
       watcher.stop();
+      sleepTimer.stop();
       clearTimeout(cursorTimer);
       for (const c of conns) c.ws.terminate();
       wss.close();

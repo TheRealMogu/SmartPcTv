@@ -105,6 +105,7 @@ test("ogni rotta /api richiede il token, anche da loopback e anche quelle che no
     ["GET", "/api/sites"], ["POST", "/api/sites"], ["PUT", "/api/sites/x"], ["DELETE", "/api/sites/x"], ["PUT", "/api/sites-order"],
     ["POST", "/api/sites/x/resolve"], ["GET", "/api/icon/x"], ["GET", "/api/settings"], ["PUT", "/api/settings"],
     ["GET", "/api/system"], ["POST", "/api/system/poweroff"], ["POST", "/api/system/suspend"], ["POST", "/api/system/quit"],
+    ["POST", "/api/system/timer"], ["GET", "/api/audio"], ["POST", "/api/audio/default"],
     ["POST", "/api/nav/home"], ["POST", "/api/nav/back"], ["POST", "/api/focus"], ["POST", "/api/background/photo"], ["GET", "/api/background/photo"],
     ["POST", "/api/pairing"], ["POST", "/api/pairing/dismiss"], ["GET", "/api/devices"], ["DELETE", "/api/devices/x"], ["GET", "/api/qualunque-cosa"],
   ];
@@ -119,6 +120,17 @@ test("ogni rotta /api richiede il token, anche da loopback e anche quelle che no
 test("con il token di Questo PC le rotte rispondono", async () => {
   assert.equal((await http("GET", "/api/sites", { token: pcToken() })).status, 200);
   assert.equal((await http("GET", "/api/system", { token: pcToken() })).status, 200);
+});
+
+test("timer di spegnimento: valori ammessi 0/30/60/90, lo stato lo riporta", async () => {
+  const t = pcToken();
+  assert.equal((await http("POST", "/api/system/timer", { token: t, json: { minutes: 45 } })).status, 400);
+  const ok = await http("POST", "/api/system/timer", { token: t, json: { minutes: 60 } });
+  assert.equal(ok.status, 200);
+  assert.equal(((await http("GET", "/api/system", { token: t })).body as any).sleepTimer.minutes, 60);
+  assert.equal((await http("POST", "/api/system/timer", { token: t, json: { minutes: 0 } })).status, 200);
+  assert.equal(((await http("GET", "/api/system", { token: t })).body as any).sleepTimer, null);
+  assert.equal((await http("POST", "/api/audio/default", { token: t, json: { id: "1; rm" } })).status, 400);
 });
 
 test("Host ed Origin estranei sono rifiutati su ogni rotta, token o no", async () => {

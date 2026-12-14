@@ -101,6 +101,10 @@ test("lock illeggibile o troncato: si ignora; processo non verificabile: nel dub
   const { f, done } = await tmp();
   try {
     await writeFile(f, '{"pid": 12');
+    // Appena scritto e illeggibile potrebbe essere in scrittura: occupato. Vecchio: rovinato, si ignora.
+    assert.equal((await acquireLock(f, 1, insp(() => "salotto"))).ok, false);
+    const past = new Date(Date.now() - 20_000);
+    await utimes(f, past, past);
     assert.ok((await acquireLock(f, 1, insp(() => "salotto"))).ok);
     await rm(f);
     await writeFile(f, JSON.stringify({ pid: 300, token: "x", start: null }));
@@ -173,6 +177,53 @@ test("file .tmp e .vecchio orfani si puliscono; quelli recenti e i file altrui n
     const left = (await readdir(dir)).sort();
     assert.deepEqual(left, ["altro.tmp", "salotto.lock", `salotto.lock.${"c".repeat(24)}.tmp`, "salotto.lock.zzz.tmp"].sort());
   } finally {
+    await done();
+  }
+});
+
+import { rename as realRename } from "node:fs/promises";
+
+test("lock vuoto e recente = occupato (non si ruba); vuoto e vecchio = rovinato, si prende", async () => {
+  const { f, done } = await tmp();
+  try {
+    await writeFile(f, ""); // appena creato da un altro avvio che non ha ancora scritto
+    const r = await acquireLock(f, 1, insp(() => "gone"), noLink("EPERM"));
+    assert.equal(r.ok, false, "giovane: occupato");
+    assert.equal(await readFile(f, "utf8"), "", "non toccato");
+    const past = new Date(Date.now() - 20_000);
+    await utimes(f, past, past);
+    const r2 = await acquireLock(f, 2, insp(() => "gone"), noLink("EPERM"));
+    assert.ok(r2.ok, "vecchio: rovinato, si prende");
+  } finally {
+    await done();
+  }
+});
+
+test("ripristino del lock spostato fallito: il file .vecchio non si cancella", async () => {
+  const { dir, f, done } = await tmp();
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
+    let swapped = false;
+    const fs: LockFs = {
+      // La prima creazione trova il lock (EEXIST); poi, mentre lo spostiamo, un altro avvio ne mette uno nuovo.
+      link: async (src: string) => {
+        if (src.endsWith(".vecchio")) throw Object.assign(new Error("disco guasto"), { code: "EIO" });
+        throw Object.assign(new Error("esiste"), { code: "EEXIST" });
+      },
+      rename: async (from: string, to: string) => {
+        if (!swapped) { swapped = true; await writeFile(from, JSON.stringify({ pid: 777, token: "nuovo", start: null })); }
+        await realRename(from, to);
+      },
+    };
+    const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")), fs);
+    assert.equal(r.ok, false);
+    const left = (await readdir(dir)).filter((n) => n.endsWith(".vecchio"));
+    assert.equal(left.length, 1, "il file .vecchio resta");
+    assert.equal(JSON.parse(await readFile(join(dir, left[0]!), "utf8")).pid, 777);
+  } finally {
+    console.error = orig;
     await done();
   }
 });

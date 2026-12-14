@@ -113,8 +113,9 @@ async function holderIsRunning(info: LockInfo, me: number, insp: Inspector): Pro
 /** Operazioni sul filesystem che servono al lock. Sostituibili nelle prove (per simulare un filesystem senza link()). */
 export interface LockFs {
   link: (existing: string, created: string) => Promise<void>;
+  rename?: (from: string, to: string) => Promise<void>;
 }
-const realFs: LockFs = { link };
+const realFs: LockFs = { link, rename };
 
 /** link() non supportato da questo filesystem (condivisioni di rete, FAT, alcuni contenitori). */
 const NO_LINK = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS", "EMLINK"]);
@@ -142,13 +143,21 @@ async function createExclusive(fs: LockFs, src: string, file: string, body: stri
   }
 }
 
-/** Legge il lock; se è illeggibile ma recentissimo potrebbe essere in scrittura (ripiego O_EXCL): aspetta un poco e rilegge. */
-async function readSettled(file: string): Promise<string | null> {
+/** Un lock vuoto o illeggibile più giovane di così può essere in scrittura: è occupato, non si ruba. */
+const YOUNG_MS = 5000;
+
+/**
+ * Legge il lock. Se è illeggibile ma giovane (ripiego O_EXCL: l'altro avvio lo ha creato e sta per scriverlo)
+ * aspetta e rilegge per circa un secondo. `busy`: ancora illeggibile e giovane = occupato da qualcuno che non si
+ * riesce a identificare, non si ruba. Illeggibile e vecchio = rovinato: lo si tratta come vecchio.
+ */
+async function readSettled(file: string): Promise<{ text: string | null; busy: boolean }> {
   for (let i = 0; ; i++) {
     const text = await readFile(file, "utf8").catch(() => null);
-    if (text === null || parse(text) || i >= 20) return text;
+    if (text === null || parse(text)) return { text, busy: false };
     const age = Date.now() - (await stat(file).then((s) => s.mtimeMs).catch(() => 0));
-    if (age > 2000) return text;
+    if (age > YOUNG_MS) return { text, busy: false };
+    if (i >= 20) return { text, busy: true };
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -203,15 +212,16 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
         await unlink(tmp).catch(() => {});
       }
       if (made === "ok") return ok;
-      const text = await readSettled(file);
+      const { text, busy } = await readSettled(file);
       if (text === null) continue; // sparito nel frattempo: si riprova
+      if (busy) return { ok: false, pid: 0 }; // creato proprio adesso da un altro avvio, non ancora leggibile
       const info = parse(text);
       if (info && (await holderIsRunning(info, pid, insp))) return { ok: false, pid: info.pid };
       // Vecchio o illeggibile. Si sposta con un nome nostro e si controlla che fosse proprio quello:
       // se nel frattempo un altro avvio ne ha messo uno nuovo, lo si rimette e si cede il passo.
       const grave = `${file}.${token}.vecchio`;
       try {
-        await rename(file, grave);
+        await (fs.rename ?? rename)(file, grave);
       } catch {
         continue;
       }
@@ -221,9 +231,12 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
         continue;
       }
       const stolen = parse(moved);
-      await createExclusive(fs, grave, file, moved).catch(() => {});
-      await unlink(grave).catch(() => {});
-      if (stolen) return { ok: false, pid: stolen.pid };
+      // Si rimette il lock che avevamo spostato per errore. Se il ripristino fallisce il file .vecchio NON si
+      // cancella: è l'unica copia di un lock che non era nostro da togliere.
+      const restored = await createExclusive(fs, grave, file, moved).then(() => true, () => false);
+      if (restored) await unlink(grave).catch(() => {});
+      else console.error(`[istanza] ripristino del lock non riuscito: lo lascio in ${grave}`);
+      return { ok: false, pid: stolen?.pid ?? 0 };
     }
   } finally {
     await unlink(tmp).catch(() => {});

@@ -12,6 +12,7 @@ import { PageWatcher, readProbe, type Probe } from "./pagectx.js";
 import { execute, isOrdered, isSilent, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { platform } from "./platform/index.js";
+import type { Button } from "./platform/types.js";
 import { isLoopbackAddr } from "./network.js";
 import { localPairAllowed } from "./access.js";
 import { cleanName } from "./devices.js";
@@ -39,7 +40,12 @@ interface Conn {
   kind?: "phone" | "pc";
   /** Testo e tasti si eseguono uno dopo l'altro, nell'ordine in cui arrivano. */
   chain: Promise<void>;
+  /** Pulsanti virtuali tenuti premuti (con il timer di sicurezza). */
+  pressed?: Map<Button, NodeJS.Timeout>;
 }
+
+/** Un pulsante virtuale tenuto premuto oltre questo tempo viene rilasciato da solo. */
+const BUTTON_SAFETY_MS = 20_000;
 
 export interface Running {
   app: FastifyInstance;
@@ -47,7 +53,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -140,7 +146,10 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       });
     },
     kickDevice: (id) => {
-      for (const c of conns) if (c.deviceId === id) c.ws.close(4401, "dispositivo rimosso");
+      for (const c of conns) if (c.deviceId === id) {
+        releaseButtons(c);
+        c.ws.close(4401, "dispositivo rimosso");
+      }
     },
     isOnline: (id) => [...conns].some((c) => c.authed && c.deviceId === id),
   };
@@ -354,6 +363,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
 
     ws.on("close", () => {
       clearTimeout(authTimer);
+      releaseButtons(conn);
       conns.delete(conn);
       ctx.pushState();
       syncWatcher();
@@ -382,6 +392,36 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     });
   });
 
+  /** Pulsanti virtuali premuti da questa connessione: se il telefono sparisce a metà trascinamento, vanno rilasciati. */
+  function trackButtons(conn: Conn, cmd: { type: string; button?: Button }): void {
+    if (cmd.type !== "down" && cmd.type !== "up") return;
+    const b = cmd.button ?? "left";
+    const pressed = (conn.pressed ??= new Map());
+    if (cmd.type === "up") {
+      clearTimeout(pressed.get(b));
+      pressed.delete(b);
+      return;
+    }
+    clearTimeout(pressed.get(b));
+    const t = setTimeout(() => releaseButtons(conn, b), seed.buttonSafetyMs ?? BUTTON_SAFETY_MS);
+    t.unref?.();
+    pressed.set(b, t);
+  }
+  function releaseButtons(conn: Conn, only?: Button): void {
+    const pressed = conn.pressed;
+    if (!pressed) return;
+    for (const [b, t] of [...pressed]) {
+      if (only && b !== only) continue;
+      clearTimeout(t);
+      pressed.delete(b);
+      try {
+        pointer.up(b);
+      } catch {
+        /* il ponte non risponde: niente da rilasciare */
+      }
+    }
+  }
+
   async function handle(conn: Conn, msg: Record<string, unknown>): Promise<void> {
     const reply = (m: Outgoing) => send(conn.ws, m);
     const cmd = parseCommand(msg);
@@ -394,6 +434,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       const run = async () => {
         try {
           if (cmd.type === "move") cursorMoved();
+          trackButtons(conn, cmd);
           const extra = await execute(cmd, pointer, {
             siteNav: () => !!opener.current()?.useSiteNav,
             onMedia: (r) => r.blocked && watcher.markBlocked(r.blocked),

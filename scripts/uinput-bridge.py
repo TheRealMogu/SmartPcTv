@@ -8,6 +8,7 @@ datagramma verso il socket di ydotoold. Una riga = un gruppo di eventi in
 ordine (di solito chiuso da "0 0 0", SYN_REPORT).
 """
 import os
+import signal
 import socket
 import struct
 import sys
@@ -17,6 +18,29 @@ path = os.environ.get("YDOTOOL_SOCKET") or os.path.join(
 )
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 
+EV_KEY = 1
+BUTTONS = (0x110, 0x111)  # BTN_LEFT, BTN_RIGHT
+pressed = set()  # pulsanti tenuti giù: alla chiusura del ponte vanno rilasciati
+
+
+def release_all():
+    for c in sorted(pressed):
+        try:
+            sock.sendto(struct.pack("llHHi", 0, 0, EV_KEY, c, 0), path)
+            sock.sendto(struct.pack("llHHi", 0, 0, 0, 0, 0), path)
+        except OSError:
+            pass
+    pressed.clear()
+
+
+def on_term(_sig, _frame):
+    release_all()
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, on_term)
+signal.signal(signal.SIGHUP, on_term)
+
 for line in sys.stdin:
     nums = line.split()
     try:
@@ -25,6 +49,11 @@ for line in sys.stdin:
             raise ValueError("terne incomplete")
         for i in range(0, len(vals), 3):
             t, c, v = vals[i : i + 3]
-            sock.sendto(struct.pack("llHHi", 0, 0, t, c, v), path)
-    except (ValueError, OSError) as e:
+            pkt = struct.pack("llHHi", 0, 0, t, c, v)  # fuori intervallo: struct.error
+            sock.sendto(pkt, path)
+            if t == EV_KEY and c in BUTTONS:
+                (pressed.add if v else pressed.discard)(c)
+    except (ValueError, OSError, struct.error) as e:
         print(f"uinput-bridge: {e} ({path})", file=sys.stderr, flush=True)
+
+release_all()

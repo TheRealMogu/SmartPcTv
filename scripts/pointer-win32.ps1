@@ -7,13 +7,20 @@ public static class Mouse {
 }
 '@
 $MOVE = 0x0001; $LD = 0x0002; $LU = 0x0004; $RD = 0x0008; $RU = 0x0010; $WHEEL = 0x0800; $HWHEEL = 0x1000
+$held = @{}  # pulsanti tenuti giù: alla chiusura si rilasciano
+function Release-All {
+  if ($held['L']) { [Mouse]::mouse_event($LU, 0, 0, 0, [UIntPtr]::Zero) }
+  if ($held['R']) { [Mouse]::mouse_event($RU, 0, 0, 0, [UIntPtr]::Zero) }
+  $held.Clear()
+}
+try {
 while (($line = [Console]::In.ReadLine()) -ne $null) {
   $t = $line.Trim() -split '\s+'
   try {
     switch ($t[0]) {
       'm' { [Mouse]::mouse_event($MOVE, [int]$t[1], [int]$t[2], 0, [UIntPtr]::Zero) }
-      'd' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RD } else { $LD }), 0, 0, 0, [UIntPtr]::Zero) }
-      'u' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RU } else { $LU }), 0, 0, 0, [UIntPtr]::Zero) }
+      'd' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RD } else { $LD }), 0, 0, 0, [UIntPtr]::Zero); $held[$(if ($t[1] -eq 'R') { 'R' } else { 'L' })] = $true }
+      'u' { [Mouse]::mouse_event($(if ($t[1] -eq 'R') { $RU } else { $LU }), 0, 0, 0, [UIntPtr]::Zero); $held.Remove($(if ($t[1] -eq 'R') { 'R' } else { 'L' })) }
       'w' {
         # DY > 0: la pagina scorre verso il basso = rotellina indietro (valore negativo)
         if ([int]$t[2] -ne 0) { [Mouse]::mouse_event($WHEEL, 0, 0, -120 * [int]$t[2], [UIntPtr]::Zero) }
@@ -22,3 +29,4 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
     }
   } catch { [Console]::Error.WriteLine("pointer-win32: $_") }
 }
+} finally { Release-All }

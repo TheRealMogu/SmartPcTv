@@ -34,6 +34,12 @@ function handle(line) {
   }
 }
 
+// Alla chiusura (stdin chiuso o segnale di terminazione) un pulsante rimasto giù va rilasciato.
+function releaseAll() {
+  if (drag) {
+    handle("u " + drag);
+  }
+}
 const input = $.NSFileHandle.fileHandleWithStandardInput;
 let buf = "";
 for (;;) {
@@ -51,3 +57,4 @@ for (;;) {
     }
   }
 }
+releaseAll();

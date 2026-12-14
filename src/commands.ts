@@ -1,6 +1,7 @@
 import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
 import { DIRS, dpadMove, dpadOk, type Dir } from "./dpad.js";
 import type { Pointer, Button } from "./input.js";
+import { mediaAction, type MediaCmd, type MediaResult } from "./media.js";
 import { stepVolume } from "./volume.js";
 
 /** Comandi accettati su /ws (stessi nomi per telefono e script di prova). */
@@ -16,19 +17,23 @@ export type Command =
   | { type: "volume"; delta: number }
   | { type: "nav"; action: "home" | "back" }
   | { type: "nav"; action: "dir"; dir: Dir }
-  | { type: "nav"; action: "ok" };
+  | { type: "nav"; action: "ok" }
+  | ({ type: "media" } & MediaCmd);
 
 /** Comandi frequenti (60 Hz, o frecce tenute premute): niente risposta, solo errori. */
 export const SILENT = new Set(["move", "scroll"]);
+const MEDIA_ACTIONS = ["playpause", "seek", "seekto", "fullscreen", "subs", "speed", "next"];
 export const isSilent = (c: Command): boolean => SILENT.has(c.type) || (c.type === "nav" && c.action === "dir");
 
 /** Le frecce e OK si eseguono una dopo l'altra, nell'ordine in cui arrivano. */
-export const isOrdered = (c: Command): boolean => c.type === "text" || c.type === "key" || (c.type === "nav" && (c.action === "dir" || c.action === "ok"));
+export const isOrdered = (c: Command): boolean => c.type === "text" || c.type === "key" || c.type === "media" || (c.type === "nav" && (c.action === "dir" || c.action === "ok"));
 
 /** Cosa serve ai comandi dal resto del server (sito aperto, navigazione propria del sito). */
 export interface ExecDeps {
   /** Il sito aperto vuole le frecce vere invece del focus visivo? */
   siteNav: () => boolean;
+  /** Un comando video non ha avuto effetto su questo sito. */
+  onMedia?: (r: MediaResult) => void;
 }
 
 const MAX_TEXT = 500;
@@ -67,6 +72,18 @@ export function parseCommand(raw: unknown): Command | null {
     case "volume": {
       const delta = num(o.delta, 5);
       return delta === null || delta === 0 || Math.abs(delta) > 25 ? null : { type: "volume", delta };
+    }
+    case "media": {
+      if (typeof o.action !== "string" || !MEDIA_ACTIONS.includes(o.action)) return null;
+      if (o.action === "seek") {
+        const d = num(o.delta);
+        return d === null || d === 0 || Math.abs(d) > 600 ? null : { type: "media", action: "seek", delta: d };
+      }
+      if (o.action === "seekto") {
+        const f = num(o.fraction);
+        return f === null || f < 0 || f > 1 ? null : { type: "media", action: "seekto", fraction: f };
+      }
+      return { type: "media", action: o.action } as Command;
     }
     case "nav":
       if (o.action === "home" || o.action === "back") return { type: "nav", action: o.action };
@@ -113,5 +130,11 @@ export async function execute(cmd: Command, pointer: Pointer, deps: ExecDeps = {
       else if (cmd.action === "dir") await dpadMove(cmd.dir, deps.siteNav());
       else await dpadOk(deps.siteNav());
       return {};
+    case "media": {
+      const { type: _t, ...m } = cmd;
+      const r = await mediaAction(m as MediaCmd);
+      if (!r.ok) deps.onMedia?.(r);
+      return { ...r };
+    }
   }
 }

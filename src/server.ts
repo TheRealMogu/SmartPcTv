@@ -6,7 +6,9 @@ import fastifyStatic from "@fastify/static";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HOST } from "./config.js";
 import { focusHome, goBack, goHome } from "./chrome.js";
+import { setCursorHidden } from "./dpad.js";
 import { LAUNCH_CHROME } from "./config.js";
+import { PageWatcher, readProbe, type Probe } from "./pagectx.js";
 import { execute, isOrdered, isSilent, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { Pointer } from "./input.js";
@@ -42,7 +44,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ limiter?: FailureLimiter; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -66,6 +68,17 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     },
   });
   const pointer = new Pointer();
+
+  // Lettura della scheda attiva (contesto e video) solo finché c'è un telefono collegato.
+  const watcher = new PageWatcher((st) => ctx.broadcast({ type: "page", ...st }, "phones"), seed.pageRead ?? readProbe);
+  const syncWatcher = () => (phones().length > 0 ? watcher.start() : watcher.stop());
+  // Il cursore si nasconde dopo 3 secondi senza movimenti dal telefono.
+  let cursorTimer: NodeJS.Timeout | undefined;
+  const cursorMoved = () => {
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => void setCursorHidden(true), 3000);
+    cursorTimer.unref();
+  };
   const limiter = seed.limiter ?? new FailureLimiter();
   const conns = new Set<Conn>();
 
@@ -300,6 +313,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       conn.kind = d.kind;
       void seed.devices.touch(d.id).catch(() => {});
       ctx.pushState();
+      syncWatcher();
+      if (d.kind === "phone") send(ws, { type: "page", ...watcher.state });
     };
     const authTimer: NodeJS.Timeout = setTimeout(() => ws.close(4401, "nessun codice"), 4000);
 
@@ -307,6 +322,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       clearTimeout(authTimer);
       conns.delete(conn);
       ctx.pushState();
+      syncWatcher();
     });
     ws.on("message", async (raw) => {
       let msg: Record<string, unknown>;
@@ -343,7 +359,13 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     if (cmd) {
       const run = async () => {
         try {
-          const extra = await execute(cmd, pointer, { siteNav: () => !!opener.current()?.useSiteNav });
+          if (cmd.type === "move") cursorMoved();
+          const extra = await execute(cmd, pointer, {
+            siteNav: () => !!opener.current()?.useSiteNav,
+            onMedia: (r) => r.blocked && watcher.markBlocked(r.blocked),
+          });
+          // Dopo un comando che può cambiare la pagina si rilegge subito, senza aspettare il prossimo secondo.
+          if (cmd.type === "media" || cmd.type === "nav" || cmd.type === "key" || cmd.type === "text") void watcher.tick();
           if (!isSilent(cmd)) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
         } catch (e) {
           console.error(`[cmd] ${cmd.type}: ${(e as Error).message}`);
@@ -459,6 +481,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     ctx,
     close: async () => {
       clearInterval(lanTimer);
+      watcher.stop();
+      clearTimeout(cursorTimer);
       for (const c of conns) c.ws.terminate();
       wss.close();
       pointer.close();

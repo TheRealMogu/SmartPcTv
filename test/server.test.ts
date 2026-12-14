@@ -566,3 +566,30 @@ test("regressione QR: \"Questo PC\" non è un telefono — con il solo PC abbina
   await devices.remove(ph.device.id);
   ws.close();
 });
+
+test("telecomando: solo i telefoni ricevono lo stato della pagina (contesto); \"Questo PC\" no", async () => {
+  const { r } = await newPair("Telefono pagina");
+  assert.equal(r.status, 200);
+  const phone = wsConnect();
+  const pc = wsConnect();
+  const gotPhone: any[] = [];
+  const gotPc: any[] = [];
+  phone.on("message", (d) => gotPhone.push(JSON.parse(String(d))));
+  pc.on("message", (d) => gotPc.push(JSON.parse(String(d))));
+  await Promise.all([phone, pc].map((w) => new Promise<void>((res) => w.on("open", () => res()))));
+  phone.send(JSON.stringify({ type: "auth", token: r.body.token }));
+  pc.send(JSON.stringify({ type: "auth", token: pcToken() }));
+  for (let i = 0; i < 80 && !gotPhone.some((m) => m.type === "page"); i++) await new Promise((x) => setTimeout(x, 25));
+  const page = gotPhone.find((m) => m.type === "page");
+  assert.ok(page, "il telefono riceve lo stato della pagina");
+  assert.ok(["catalogo", "video", "testo", "pagina"].includes(page.ctx));
+  assert.equal(page.video, null);
+  assert.equal(gotPc.some((m) => m.type === "page"), false);
+  // un comando media senza Chrome non fa danni e risponde
+  phone.send(JSON.stringify({ type: "media", action: "playpause" }));
+  for (let i = 0; i < 80 && !gotPhone.some((m) => m.type === "result" && m.cmd === "media"); i++) await new Promise((x) => setTimeout(x, 25));
+  assert.ok(gotPhone.some((m) => m.type === "result" && m.cmd === "media"));
+  phone.close();
+  pc.close();
+  await http("DELETE", `/api/devices/${r.body.id ?? ""}`, { token: pcToken() }).catch(() => {});
+});

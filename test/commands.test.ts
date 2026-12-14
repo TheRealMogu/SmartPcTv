@@ -57,3 +57,15 @@ test("nav: frecce e OK", () => {
   assert.equal(parseCommand({ type: "nav", action: "rm -rf" }), null);
   assert.deepEqual(parseCommand({ type: "nav", action: "home" }), { type: "nav", action: "home" });
 });
+
+test("media: comandi validati", async () => {
+  const { parseCommand } = await import("../src/commands.js");
+  assert.deepEqual(parseCommand({ type: "media", action: "playpause" }), { type: "media", action: "playpause" });
+  assert.deepEqual(parseCommand({ type: "media", action: "seek", delta: -10 }), { type: "media", action: "seek", delta: -10 });
+  assert.deepEqual(parseCommand({ type: "media", action: "seekto", fraction: 0.25 }), { type: "media", action: "seekto", fraction: 0.25 });
+  for (const bad of [
+    { type: "media" }, { type: "media", action: "reboot" }, { type: "media", action: "seek" }, { type: "media", action: "seek", delta: 0 },
+    { type: "media", action: "seek", delta: 601 }, { type: "media", action: "seek", delta: "10" }, { type: "media", action: "seekto", fraction: 1.1 },
+    { type: "media", action: "seekto", fraction: -0.1 }, { type: "media", action: "seekto", fraction: NaN }, { type: "media", action: ["playpause"] },
+  ]) assert.equal(parseCommand(bad), null, JSON.stringify(bad));
+});

@@ -230,7 +230,24 @@
     target.scrollBy({ left: dx * w * 0.6, top: dy * h * 0.6, behavior: "auto" });
   }
 
+  // Cursore nascosto dopo qualche secondo fermo (lo chiede il server); ricompare al primo movimento vero del mouse.
+  let hideStyle = null;
+  function hideCursor(on) {
+    if (on && !hideStyle) {
+      hideStyle = document.createElement("style");
+      hideStyle.textContent = "*, *::before, *::after { cursor: none !important; }";
+      (document.head || document.documentElement).append(hideStyle);
+    } else if (!on && hideStyle) {
+      hideStyle.remove();
+      hideStyle = null;
+    }
+  }
+  addEventListener("mousemove", (e) => { if (hideStyle && e.isTrusted) hideCursor(false); }, { capture: true, passive: true });
+
   function run(cmd) {
+    if (cmd === "active") return { active: !!(cur && cur.isConnected) };
+    if (cmd === "hidecursor") { hideCursor(true); return { hidden: true }; }
+    if (cmd === "showcursor") { hideCursor(false); return { hidden: false }; }
     const list = candidates();
     const boxes = list.map((c) => c.box);
     let curBox = null;

@@ -37,24 +37,64 @@ export async function clickAt(x: number, y: number): Promise<void> {
   await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...base, clickCount: 1 });
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Una freccia. `siteNav`: il sito ha la sua navigazione, si mandano i tasti freccia veri.
- * Se lo script non c'è, ripiego sui tasti veri (scorrono la pagina).
+ * "Impronta" dello stato di navigazione della pagina: dove sta il focus, quanto è scorsa, gli elementi
+ * che il sito marca come attivi. Se un tasto non la cambia, la pagina non ha reagito.
  */
-export async function dpadMove(dir: Dir, siteNav: boolean): Promise<void> {
-  if (!siteNav && (await call(dir)) !== "missing") return;
-  await pressKey(KEY[dir]);
+const SIGNATURE = `(() => { try {
+  const r = (e) => { if (!e) return ""; const b = e.getBoundingClientRect(); return [e.tagName, e.id, Math.round(b.left), Math.round(b.top), Math.round(b.width)].join(":"); };
+  const marks = [...document.querySelectorAll('[aria-selected="true"], [aria-current], [data-focused], [data-focus], [class*="focus" i], [class*="selected" i], [class*="active" i]')].slice(0, 40).map((e) => r(e) + "/" + String(e.className).slice(0, 60));
+  return JSON.stringify([location.href, r(document.activeElement), scrollX, scrollY, marks]);
+} catch (e) { return null; } })()`;
+
+async function signature(): Promise<string | null> {
+  try {
+    const r = (await cdp("Runtime.evaluate", { expression: SIGNATURE, returnByValue: true })) as { result?: { value?: string | null } };
+    return r.result?.value ?? null;
+  } catch {
+    return null;
+  }
 }
 
-/** OK: clic sull'elemento a fuoco (o Invio con la navigazione del sito). */
+/**
+ * Una freccia. Con `siteNav` (il sito ha la sua navigazione) solo il tasto freccia vero.
+ * Altrimenti: prima il tasto freccia alla pagina; se la pagina non reagisce (non cambia né il
+ * focus, né lo scorrimento, né gli elementi "attivi"), la navigazione spaziale iniettata sposta
+ * il focus tra le card cliccabili e disegna l'anello.
+ */
+export async function dpadMove(dir: Dir, siteNav: boolean): Promise<void> {
+  if (siteNav) return pressKey(KEY[dir]);
+  const before = await signature();
+  await pressKey(KEY[dir]);
+  if (before === null) return; // la pagina non risponde alle letture: i tasti sono tutto ciò che si può fare
+  await sleep(120);
+  const after = await signature();
+  if (after !== null && after === before) await call(dir);
+}
+
+/**
+ * OK: se l'anello di Salotto è su un elemento, lo si clicca (clic vero). Altrimenti Invio alla
+ * pagina; se nemmeno così cambia nulla, si mostra l'anello dal centro (il prossimo OK clicca).
+ */
 export async function dpadOk(siteNav: boolean): Promise<void> {
-  if (!siteNav) {
+  if (siteNav) return pressKey("Enter");
+  const st = await call("active");
+  if (st && st !== "missing" && (st as { active?: boolean }).active) {
     const r = await call("ok");
-    if (r && r !== "missing") {
-      if (typeof r.x === "number" && typeof r.y === "number") await clickAt(r.x, r.y);
-      return; // nessun elemento a fuoco: la prima pressione lo mostra, la seconda clicca
-    }
-    if (r !== "missing") return;
+    if (r && r !== "missing" && typeof r.x === "number" && typeof r.y === "number") await clickAt(r.x, r.y);
+    return;
   }
+  const before = await signature();
   await pressKey("Enter");
+  if (before === null) return;
+  await sleep(150);
+  const after = await signature();
+  if (after !== null && after === before) await call("ok");
+}
+
+/** Cursore nascosto (dopo qualche secondo fermo). Il primo movimento vero lo fa ricomparire da solo. */
+export async function setCursorHidden(hidden: boolean): Promise<void> {
+  await call(hidden ? "hidecursor" : "showcursor").catch(() => {});
 }

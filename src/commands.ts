@@ -1,7 +1,7 @@
 import { KEYS, goBack, goHome, insertText, pressKey } from "./chrome.js";
-import { DIRS, dpadMove, dpadOk, type Dir } from "./dpad.js";
+import { DIRS, dpadMove, dpadOk, playPause, type Dir } from "./dpad.js";
 import { clampScroll, type PointerInput as Pointer, type Button } from "./platform/types.js";
-import { mediaAction, type MediaCmd, type MediaResult } from "./media.js";
+import { mediaAction, type MediaCmd } from "./media.js";
 import { stepVolume } from "./volume.js";
 
 /** Comandi accettati su /ws (stessi nomi per telefono e script di prova). */
@@ -32,8 +32,8 @@ export const isOrdered = (c: Command): boolean => c.type === "text" || c.type ==
 export interface ExecDeps {
   /** Il sito aperto vuole le frecce vere invece del focus visivo? */
   siteNav: () => boolean;
-  /** Un comando video non ha avuto effetto su questo sito. */
-  onMedia?: (r: MediaResult) => void;
+  /** Larghezza dello schermo letta nella pagina. */
+  onScreen?: (width: number) => void;
 }
 
 const MAX_TEXT = 500;
@@ -127,14 +127,16 @@ export async function execute(cmd: Command, pointer: Pointer, deps: ExecDeps = {
     case "nav":
       if (cmd.action === "home") await goHome();
       else if (cmd.action === "back") await goBack();
-      else if (cmd.action === "dir") await dpadMove(cmd.dir, deps.siteNav());
-      else await dpadOk(deps.siteNav());
+      else if (cmd.action === "dir") {
+        const r = await dpadMove(cmd.dir, deps.siteNav());
+        if (r.sw) deps.onScreen?.(r.sw);
+        return r.edge ? { edge: true } : {};
+      } else await dpadOk(deps.siteNav());
       return {};
     case "media": {
       const { type: _t, ...m } = cmd;
-      const r = await mediaAction(m as MediaCmd);
-      if (!r.ok) deps.onMedia?.(r);
-      return { ...r };
+      if (m.action === "playpause") return { ok: await playPause() };
+      return { ...(await mediaAction(m as MediaCmd)) };
     }
   }
 }

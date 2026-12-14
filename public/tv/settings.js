@@ -379,10 +379,8 @@ async function panePhones() {
     list.append(nav(row({ "data-key": `dev:${d.id}`, onclick: async () => { if (!removable) return toast("Questo PC non si può rimuovere"); if (await confirmBox("Rimuovere il telefono?", `«${d.name}» non potrà più comandare il PC.`, "Rimuovi", true)) { await api(`/api/devices/${d.id}`, { method: "DELETE" }).catch((e) => toast(e.message)); void show("telefoni"); } } }, two(d.name, sub), removable ? h("span", { class: "v" }, "Rimuovi") : null), "pane", L()));
   }
   const sens = state?.settings?.sensitivity ?? 5;
-  const qk = state?.settings?.quickKeys ?? { enabled: true, ids: null };
   const setSettings = (patch) => api("/api/settings", { method: "PUT", json: patch }).catch((e) => toast(e.message));
   list.append(stepper("Sensibilità del trackpad", sens, "", (v) => setSettings({ sensitivity: v }).then(() => show("telefoni", "sens+")), "sens", 1, 10, 1));
-  list.append(nav(row({ role: "switch", "aria-checked": String(qk.enabled), "data-key": "qk", onclick: () => setSettings({ quickKeys: { ...qk, enabled: !qk.enabled } }).then(() => show("telefoni", "qk")) }, two("Tasti rapidi nel telecomando", "I tuoi siti in cima al telecomando del telefono"), h("span", { class: "switch" + (qk.enabled ? " on" : "") })), "pane", L()));
   return [titleBar("Telecomando e telefoni", `${devs.filter((d) => d.kind === "phone").length} telefoni abbinati`), list];
 }
 

@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { cdp, pressKey } from "./chrome.js";
 import { HOST, PORT } from "./config.js";
+import { mediaAction } from "./media.js";
+import { inPlayer, readProbe, type Probe } from "./pagectx.js";
 
 export type Dir = "up" | "down" | "left" | "right";
 export const DIRS: readonly Dir[] = ["up", "down", "left", "right"];
@@ -20,13 +22,27 @@ export async function dpadSource(): Promise<string> {
   return source;
 }
 
-type Result = { x?: number; y?: number; moved?: boolean; scrolled?: boolean; focused?: boolean } | "missing" | null;
+/** Risposta dello script nella pagina. */
+export interface Reply {
+  /** Il focus si è spostato (o è appena comparso) su un elemento che si vede. */
+  moved?: boolean;
+  focused?: boolean;
+  /** In quella direzione non c'è nulla: il focus resta dov'è. */
+  edge?: boolean;
+  /** Nella pagina non c'è niente di cliccabile. */
+  none?: boolean;
+  /** OK: dove fare clic. */
+  x?: number;
+  y?: number;
+}
 
-/** Chiama lo script nella pagina; "missing" se lo script non c'è (pagina di errore, scheda nuova…). */
-async function call(cmd: string): Promise<Result> {
-  const expr = `typeof window[${JSON.stringify(DPAD_FN)}] === "function" ? window[${JSON.stringify(DPAD_FN)}](${JSON.stringify(cmd)}) : "missing"`;
-  const r = (await cdp("Runtime.evaluate", { expression: expr, returnByValue: true })) as { result?: { value?: Result } };
-  return r.result?.value ?? null;
+/** Chiama lo script nella pagina; null se lo script non c'è (pagina di errore, scheda nuova…) o non risponde. */
+async function call(cmd: string): Promise<Reply | null> {
+  const fn = `window[${JSON.stringify(DPAD_FN)}]`;
+  const expr = `typeof ${fn} === "function" ? ${fn}(${JSON.stringify(cmd)}) : null`;
+  const r = (await cdp("Runtime.evaluate", { expression: expr, returnByValue: true })) as { result?: { value?: unknown } };
+  const v = r.result?.value;
+  return v && typeof v === "object" ? (v as Reply) : null;
 }
 
 /** Clic vero (di fiducia, come un mouse) alle coordinate della finestra. */
@@ -37,71 +53,92 @@ export async function clickAt(x: number, y: number): Promise<void> {
   await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...base, clickCount: 1 });
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Stato del focus in una pagina di Salotto con navigazione propria: se un tasto non lo cambia, si è al bordo. */
+const FOCUS = `(() => { const e = document.activeElement; if (!e) return ""; const b = e.getBoundingClientRect();
+  return JSON.stringify([e.tagName, e.id, e.dataset.key, e.value, e.textContent, Math.round(b.left), Math.round(b.top)]).slice(0, 2000); })()`;
+
+/** Cosa serve alle frecce. Le prove danno i loro. */
+export interface DpadDeps {
+  probe: () => Promise<Probe | null>;
+  call: (cmd: string) => Promise<Reply | null>;
+  key: (name: string) => Promise<void>;
+  click: (x: number, y: number) => Promise<void>;
+  /** Play/pausa del video; false se nella pagina non c'è un video raggiungibile. */
+  playPause: () => Promise<boolean>;
+  focus: () => Promise<unknown>;
+}
+
+const realDeps: DpadDeps = {
+  probe: () => readProbe(),
+  call: (cmd) => call(cmd).catch(() => null),
+  key: pressKey,
+  click: clickAt,
+  playPause: async () => !(await mediaAction({ action: "playpause" })).novideo,
+  focus: async () => {
+    await new Promise((r) => setTimeout(r, 60));
+    const r = (await cdp("Runtime.evaluate", { expression: FOCUS, returnByValue: true })) as { result?: { value?: unknown } };
+    return r.result?.value;
+  },
+};
+
+/** Esito per il telefono: `edge` = al bordo, non ci si è spostati (due colpetti). `sw` = larghezza dello schermo letta. */
+export interface DpadResult {
+  edge: boolean;
+  sw?: number;
+}
 
 /**
- * "Impronta" dello stato di navigazione della pagina: dove sta il focus, quanto è scorsa, gli elementi
- * che il sito marca come attivi. Se un tasto non la cambia, la pagina non ha reagito.
+ * Una freccia.
+ * - `siteNav` (il sito ha la sua navigazione, scelta dall'utente) o player (video in riproduzione o a schermo intero): tasto vero.
+ * - Altrimenti PRIMA la navigazione spaziale iniettata. Lo spostamento si misura dal focus: se la pagina dice "edge" il
+ *   focus è rimasto fermo, e non si manda nessun tasto (farebbe solo scorrere la pagina).
+ * - Il tasto vero resta per le pagine senza nulla di cliccabile o senza lo script.
  */
-const SIGNATURE = `(() => { try {
-  const r = (e) => { if (!e) return ""; const b = e.getBoundingClientRect(); return [e.tagName, e.id, Math.round(b.left), Math.round(b.top), Math.round(b.width)].join(":"); };
-  const marks = [...document.querySelectorAll('[aria-selected="true"], [aria-current], [data-focused], [data-focus], [class*="focus" i], [class*="selected" i], [class*="active" i]')].slice(0, 40).map((e) => r(e) + "/" + String(e.className).slice(0, 60));
-  return JSON.stringify([location.href, r(document.activeElement), scrollX, scrollY, marks]);
-} catch (e) { return null; } })()`;
-
-async function signature(): Promise<string | null> {
-  try {
-    const r = (await cdp("Runtime.evaluate", { expression: SIGNATURE, returnByValue: true })) as { result?: { value?: string | null } };
-    return r.result?.value ?? null;
-  } catch {
-    return null;
+export async function dpadMove(dir: Dir, siteNav: boolean, d: DpadDeps = realDeps): Promise<DpadResult> {
+  if (siteNav) return (await d.key(KEY[dir]), { edge: false });
+  const p = await d.probe();
+  const sw = p ? { sw: p.sw } : {};
+  if (p?.selfNav) {
+    const before = await d.focus();
+    await d.key(KEY[dir]);
+    return { edge: before === (await d.focus()), ...sw };
   }
-}
-
-/** Pagine di Salotto con navigazione propria (impostazioni TV): marcano <html data-salotto-nav>. Solo i tasti. */
-async function selfNav(): Promise<boolean> {
-  try {
-    const r = (await cdp("Runtime.evaluate", { expression: 'document.documentElement.hasAttribute("data-salotto-nav")', returnByValue: true })) as { result?: { value?: unknown } };
-    return r.result?.value === true;
-  } catch {
-    return false;
+  if (p && inPlayer(p)) {
+    await d.call("forget"); // niente anello sopra il film
+    await d.key(KEY[dir]);
+    return { edge: false, ...sw };
   }
+  const r = await d.call(dir);
+  if (!r || r.none) await d.key(KEY[dir]);
+  return { edge: r?.edge === true, ...sw };
 }
 
 /**
- * Una freccia. Con `siteNav` (il sito ha la sua navigazione) solo il tasto freccia vero.
- * Altrimenti: prima il tasto freccia alla pagina; se la pagina non reagisce (non cambia né il
- * focus, né lo scorrimento, né gli elementi "attivi"), la navigazione spaziale iniettata sposta
- * il focus tra le card cliccabili e disegna l'anello.
+ * OK. Nel player è play/pausa. Altrove clic vero sull'elemento con l'anello; se l'anello non c'è, Invio quando si sta
+ * scrivendo in un campo, altrimenti l'anello compare (il prossimo OK clicca). Senza nulla di cliccabile: Invio.
  */
-export async function dpadMove(dir: Dir, siteNav: boolean): Promise<void> {
-  if (siteNav || (await selfNav())) return pressKey(KEY[dir]);
-  const before = await signature();
-  await pressKey(KEY[dir]);
-  if (before === null) return; // la pagina non risponde alle letture: i tasti sono tutto ciò che si può fare
-  await sleep(120);
-  const after = await signature();
-  if (after !== null && after === before) await call(dir);
-}
-
-/**
- * OK: se l'anello di Salotto è su un elemento, lo si clicca (clic vero). Altrimenti Invio alla
- * pagina; se nemmeno così cambia nulla, si mostra l'anello dal centro (il prossimo OK clicca).
- */
-export async function dpadOk(siteNav: boolean): Promise<void> {
-  if (siteNav || (await selfNav())) return pressKey("Enter");
-  const st = await call("active");
-  if (st && st !== "missing" && (st as { active?: boolean }).active) {
-    const r = await call("ok");
-    if (r && r !== "missing" && typeof r.x === "number" && typeof r.y === "number") await clickAt(r.x, r.y);
+export async function dpadOk(siteNav: boolean, d: DpadDeps = realDeps): Promise<void> {
+  if (siteNav) return d.key("Enter");
+  const p = await d.probe();
+  if (p?.selfNav) return d.key("Enter");
+  if (p && inPlayer(p)) {
+    await d.call("forget");
+    if (!(await d.playPause())) await d.key("Space"); // player in un riquadro esterno, a schermo intero
     return;
   }
-  const before = await signature();
-  await pressKey("Enter");
-  if (before === null) return;
-  await sleep(150);
-  const after = await signature();
-  if (after !== null && after === before) await call("ok");
+  const active = ((await d.call("active")) as { active?: boolean } | null)?.active === true;
+  if (!active && p?.editing) return d.key("Enter");
+  const r = await d.call("ok");
+  if (typeof r?.x === "number" && typeof r.y === "number") return d.click(r.x, r.y);
+  if (!r || r.none) await d.key("Enter");
+}
+
+/** Il pulsante Play/Pausa: il video della pagina, oppure Spazio se il player è in un riquadro esterno a schermo intero. */
+export async function playPause(d: DpadDeps = realDeps): Promise<boolean> {
+  if (await d.playPause()) return true;
+  if (!(await d.probe())?.fullscreen) return false;
+  await d.key("Space");
+  return true;
 }
 
 /** Cursore nascosto (dopo qualche secondo fermo). Il primo movimento vero lo fa ricomparire da solo. */

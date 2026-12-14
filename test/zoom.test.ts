@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { applyZoom, normalizeZoom, stepZoom, ZOOMS } from "../src/zoom.js";
 import { Opener } from "../src/opener.js";
 import { SiteStore } from "../src/sites.js";
-import { DEFAULT_SETTINGS, normalizeQuickKeys, SettingsStore } from "../src/settings.js";
 
 test("livelli di zoom: solo quelli offerti, il resto vale 100", () => {
   assert.deepEqual([...ZOOMS], [100, 125, 150, 175, 200]);
@@ -119,27 +118,3 @@ test("opener: se lo zoom non si applica il sito si apre lo stesso", () =>
     assert.equal(r.ok, true);
     assert.equal(o.current()?.id, ids[0]);
   }));
-
-test("tasti rapidi: predefinito tutti i siti, valori sbagliati ignorati", () => {
-  assert.deepEqual(DEFAULT_SETTINGS.quickKeys, { enabled: true, ids: null });
-  assert.deepEqual(normalizeQuickKeys({ enabled: false, ids: ["a", "a", 3, "b"] }), { enabled: false, ids: ["a", "b"] });
-  assert.deepEqual(normalizeQuickKeys({ ids: null }, { enabled: false, ids: ["x"] }), { enabled: false, ids: null });
-  assert.deepEqual(normalizeQuickKeys("boh"), DEFAULT_SETTINGS.quickKeys);
-  assert.deepEqual(normalizeQuickKeys({ enabled: "sì", ids: "tutti" }), DEFAULT_SETTINGS.quickKeys);
-});
-
-test("tasti rapidi: si salvano e si rileggono dal file", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "salotto-qk-"));
-  try {
-    const file = join(dir, "settings.json");
-    const a = new SettingsStore(file);
-    await a.load();
-    assert.deepEqual(a.get().quickKeys, { enabled: true, ids: null });
-    await a.update({ quickKeys: { enabled: true, ids: ["x", "y"] } });
-    const b = new SettingsStore(file);
-    await b.load();
-    assert.deepEqual(b.get().quickKeys, { enabled: true, ids: ["x", "y"] });
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});

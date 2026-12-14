@@ -400,15 +400,6 @@ test("zoom: il modulo accetta solo 100-200 a scatti; viene salvato per sito", as
   assert.equal((await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: 100 } })).body.zoom, 100);
 });
 
-test("tasti rapidi: impostazione salvata dal server, valori strani ripuliti", async () => {
-  const sites = (await http("GET", "/api/sites", { token: pcToken() })).body as Array<{ id: string }>;
-  const r = await http("PUT", "/api/settings", { token: pcToken(), json: { quickKeys: { enabled: true, ids: [sites[0]!.id, 7, "<b>"] } } });
-  assert.equal(r.status, 200);
-  assert.deepEqual(r.body.quickKeys.ids, [sites[0]!.id, "<b>"]);
-  const back = await http("PUT", "/api/settings", { token: pcToken(), json: { quickKeys: { ids: null } } });
-  assert.deepEqual(back.body.quickKeys, { enabled: true, ids: null });
-});
-
 test("WebSocket: apertura sito → stato con sito corrente; + e − cambiano lo zoom; Home lo azzera", async () => {
   const ws = wsConnect();
   const msgs: any[] = [];
@@ -585,7 +576,7 @@ test("regressione QR: \"Questo PC\" non è un telefono — con il solo PC abbina
   ws.close();
 });
 
-test("telecomando: solo i telefoni ricevono lo stato della pagina (contesto); \"Questo PC\" no", async () => {
+test("telecomando: al telefono non arriva nulla del contesto della pagina, solo la larghezza dello schermo", async () => {
   const { r } = await newPair("Telefono pagina");
   assert.equal(r.status, 200);
   const phone = wsConnect();
@@ -597,12 +588,12 @@ test("telecomando: solo i telefoni ricevono lo stato della pagina (contesto); \"
   await Promise.all([phone, pc].map((w) => new Promise<void>((res) => w.on("open", () => res()))));
   phone.send(JSON.stringify({ type: "auth", token: r.body.token }));
   pc.send(JSON.stringify({ type: "auth", token: pcToken() }));
-  for (let i = 0; i < 80 && !gotPhone.some((m) => m.type === "page"); i++) await new Promise((x) => setTimeout(x, 25));
-  const page = gotPhone.find((m) => m.type === "page");
-  assert.ok(page, "il telefono riceve lo stato della pagina");
-  assert.ok(["catalogo", "video", "testo", "pagina"].includes(page.ctx));
-  assert.equal(page.video, null);
-  assert.equal(gotPc.some((m) => m.type === "page"), false);
+  for (let i = 0; i < 80 && !gotPhone.some((m) => m.type === "state"); i++) await new Promise((x) => setTimeout(x, 25));
+  const st = gotPhone.find((m) => m.type === "state");
+  assert.equal(st.screenWidth, 1920, "larghezza predefinita finché Chrome non risponde");
+  assert.ok(!("quickKeys" in st.settings));
+  await new Promise((x) => setTimeout(x, 500));
+  for (const m of [...gotPhone, ...gotPc]) assert.notEqual(m.type, "page");
   // un comando media senza Chrome non fa danni e risponde
   phone.send(JSON.stringify({ type: "media", action: "playpause" }));
   for (let i = 0; i < 80 && !gotPhone.some((m) => m.type === "result" && m.cmd === "media"); i++) await new Promise((x) => setTimeout(x, 25));

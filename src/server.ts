@@ -8,7 +8,7 @@ import { HOST } from "./config.js";
 import { focusHome, goBack, goHome } from "./chrome.js";
 import { setCursorHidden } from "./dpad.js";
 import { LAUNCH_CHROME } from "./config.js";
-import { PageWatcher, readProbe, type Probe } from "./pagectx.js";
+import { readProbe, type Probe } from "./pagectx.js";
 import { execute, isOrdered, isSilent, parseCommand } from "./commands.js";
 import type { Context, Outgoing } from "./context.js";
 import { platform } from "./platform/index.js";
@@ -91,9 +91,17 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   // Timer di spegnimento: allo scadere il PC va in sospensione.
   const sleepTimer = new SleepTimer(() => schedule("suspend"), () => ctx.pushState());
 
-  // Lettura della scheda attiva (contesto e video) solo finché c'è un telefono collegato.
-  const watcher = new PageWatcher((st) => ctx.broadcast({ type: "page", ...st }, "phones"), seed.pageRead ?? readProbe);
-  const syncWatcher = () => (phones().length > 0 ? watcher.start() : watcher.stop());
+  // Larghezza dello schermo: serve al telefono per tarare il cursore. Si legge quando un telefono si collega e a ogni freccia.
+  let screenWidth = 1920;
+  const setScreenWidth = (w: number) => {
+    if (w === screenWidth) return;
+    screenWidth = w;
+    ctx.pushState();
+  };
+  const readScreen = async () => {
+    const p = await (seed.pageRead ?? readProbe)();
+    if (p) setScreenWidth(p.sw);
+  };
   // Il cursore si nasconde dopo 3 secondi senza movimenti dal telefono.
   let cursorTimer: NodeJS.Timeout | undefined;
   const cursorMoved = () => {
@@ -142,7 +150,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         phoneConnected: phones().length > 0,
         pairedPhones: seed.devices.phones().length,
         qrPrompt: seed.devices.qrPrompt(),
-        settings: { sensitivity: s.sensitivity, quickKeys: s.quickKeys },
+        settings: { sensitivity: s.sensitivity },
+        screenWidth,
         currentSiteId: opener.current()?.id ?? null,
         currentZoom: opener.currentZoom(),
         background: s.background,
@@ -345,7 +354,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   app.get("/api/settings", async () => seed.settings.get());
   app.put("/api/settings", async (req) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background), quickKeys: body.quickKeys });
+    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background) });
     ctx.pushState();
     return next;
   });
@@ -366,8 +375,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       conn.kind = d.kind;
       void seed.devices.touch(d.id).catch(() => {});
       ctx.pushState();
-      syncWatcher();
-      if (d.kind === "phone") send(ws, { type: "page", ...watcher.state });
+      if (d.kind === "phone") void readScreen();
     };
     const authTimer: NodeJS.Timeout = setTimeout(() => ws.close(4401, "nessun codice"), 4000);
 
@@ -376,7 +384,6 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       releaseButtons(conn);
       conns.delete(conn);
       ctx.pushState();
-      syncWatcher();
     });
     ws.on("message", async (raw) => {
       let msg: Record<string, unknown>;
@@ -494,11 +501,10 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
           if (cmd.type === "move" || cmd.type === "scroll") renewButtons(conn);
           const extra = await execute(cmd, pointer, {
             siteNav: () => !!opener.current()?.useSiteNav,
-            onMedia: (r) => r.blocked && watcher.markBlocked(r.blocked),
+            onScreen: setScreenWidth,
           });
-          // Dopo un comando che può cambiare la pagina si rilegge subito, senza aspettare il prossimo secondo.
-          if (cmd.type === "media" || cmd.type === "nav" || cmd.type === "key" || cmd.type === "text") void watcher.refresh();
-          if (!isSilent(cmd)) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
+          // Frecce: si risponde solo al bordo, quando il focus non si è spostato (il telefono dà un secondo colpetto).
+          if (!isSilent(cmd) || extra.edge) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
         } catch (e) {
           console.error(`[cmd] ${cmd.type}: ${(e as Error).message}`);
           reply({ type: "result", cmd: cmd.type, ok: false, message: "Comando non riuscito" });
@@ -613,7 +619,6 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     ctx,
     close: async () => {
       clearInterval(lanTimer);
-      watcher.stop();
       sleepTimer.stop();
       clearTimeout(cursorTimer);
       for (const c of conns) c.ws.terminate();

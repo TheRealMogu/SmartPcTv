@@ -231,7 +231,7 @@ test("settings.json: valori sbagliati tornano ai predefiniti; permessi 0600", as
     assert.equal(v.background.kind, "solid");
     assert.match(v.background.color, /^#[0-9A-F]{6}$/);
     assert.ok(v.background.blur <= 40 && v.background.dim >= 0);
-    assert.deepEqual(v.quickKeys.ids, []);
+    assert.ok(!("quickKeys" in v), "impostazione di una versione precedente: ignorata");
     await s.update({ sensitivity: 7 });
     assert.equal((await stat(file)).mode & 0o777, 0o600);
   } finally {

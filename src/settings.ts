@@ -19,18 +19,10 @@ export interface Background {
   photoVersion: number;
 }
 
-/** Riga dei tasti rapidi dei siti nella schermata Trackpad. */
-export interface QuickKeys {
-  enabled: boolean;
-  /** Quali siti mostrare; null = tutti. */
-  ids: string[] | null;
-}
-
 export interface Settings {
   /** 1-10 */
   sensitivity: number;
   background: Background;
-  quickKeys: QuickKeys;
 }
 
 export const SOLID_TINTS = ["#0B0B0D", "#14161B", "#101A2B", "#1A1226", "#0F1F1A", "#241513"];
@@ -38,14 +30,7 @@ export const SOLID_TINTS = ["#0B0B0D", "#14161B", "#101A2B", "#1A1226", "#0F1F1A
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 5,
   background: { kind: "solid", color: "#0B0B0D", blur: 12, dim: 45, minDim: 0, tooBright: false, photoVersion: 0 },
-  quickKeys: { enabled: true, ids: null },
 };
-
-export function normalizeQuickKeys(raw: unknown, base: QuickKeys = DEFAULT_SETTINGS.quickKeys): QuickKeys {
-  const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const ids = o.ids === null ? null : Array.isArray(o.ids) ? [...new Set(o.ids.filter((x): x is string => typeof x === "string" && x.length <= 64))].slice(0, 100) : base.ids;
-  return { enabled: typeof o.enabled === "boolean" ? o.enabled : base.enabled, ids };
-}
 
 const clamp = (n: unknown, lo: number, hi: number, def: number): number =>
   typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : def;
@@ -91,7 +76,6 @@ export class SettingsStore {
     this.data = {
       sensitivity: clamp(raw.sensitivity, 1, 10, DEFAULT_SETTINGS.sensitivity),
       background: normalizeBackground(raw.background),
-      quickKeys: normalizeQuickKeys(raw.quickKeys),
     };
   }
 
@@ -99,11 +83,10 @@ export class SettingsStore {
     return structuredClone(this.data);
   }
 
-  async update(patch: { sensitivity?: unknown; background?: unknown; quickKeys?: unknown }): Promise<Settings> {
+  async update(patch: { sensitivity?: unknown; background?: unknown }): Promise<Settings> {
     const next = this.get();
     if (patch.sensitivity !== undefined) next.sensitivity = clamp(patch.sensitivity, 1, 10, next.sensitivity);
     if (patch.background !== undefined) next.background = normalizeBackground(patch.background, next.background);
-    if (patch.quickKeys !== undefined) next.quickKeys = normalizeQuickKeys(patch.quickKeys, next.quickKeys);
     this.data = next;
     if (this.unsaved) {
       console.error("[settings] settings.json non riscritto: era rovinato e la copia non è riuscita");

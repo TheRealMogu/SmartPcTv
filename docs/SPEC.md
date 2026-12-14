@@ -39,7 +39,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
                                   |-- audio (volume)
 ```
 
-- **Server**: Node 20+, TypeScript, Fastify + `ws`. Un solo processo.
+- **Server**: Node 22+, TypeScript, Fastify + `ws`. Un solo processo.
 - **Ascolta solo sulla LAN**, mai su internet. Niente porte aperte sul router.
 - **Rotte**:
   - `/` app telefono (PWA).

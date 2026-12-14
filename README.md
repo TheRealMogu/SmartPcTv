@@ -111,7 +111,7 @@ I controlli video usano il tag `<video>` della pagina. Se un sito non risponde (
 
 ## Gestione dei siti e Dominio dinamico
 
-I siti si gestiscono da *Impostazioni, I miei siti*, sul telefono o sul PC. Non ce n'è nessuno preimpostato.
+I siti si gestiscono da *Impostazioni, I miei siti*, sul telefono o sul PC. All'inizio ci sono alcune tile di servizi pubblici comuni (video, streaming): sono solo un punto di partenza, le modifichi o le togli come vuoi. Nessuna impostazione di Dominio dinamico è preconfigurata: firma, riserve e pagine di riferimento le inserisci tu.
 
 Con *Dominio dinamico* indichi una **firma**: parole che compaiono nella pagina vera. Se l'indirizzo cambia, Salotto prova l'ultimo valido, lo storico, gli indirizzi di riserva e le pagine di riferimento. Non apre mai un indirizzo la cui pagina non contiene la firma.
 

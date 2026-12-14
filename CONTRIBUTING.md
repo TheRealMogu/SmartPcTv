@@ -11,7 +11,7 @@ Grazie per l'interesse. Il progetto è piccolo: poche regole.
 
 - **Solo locale.** Il server non ascolta mai su `0.0.0.0`.
 - **Nessun dato reale nel repository**: né indirizzi IP, né MAC, né domini, né token. Solo segnaposto. Una prova automatica lo controlla.
-- **Nessun sito preimpostato.** «Dominio dinamico» resta generico.
+- **Nessuna configurazione di Dominio dinamico preimpostata.** Le tile iniziali sono servizi pubblici comuni, modificabili; «Dominio dinamico» resta generico e i valori li inserisce l'utente.
 - **Non toccare il profilo Chrome personale.** Salotto usa solo `~/.config/salotto/chrome-profile`.
 - Interfaccia, documenti e messaggi di commit in italiano.
 

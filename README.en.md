@@ -113,7 +113,7 @@ Video controls act on the page's `<video>` tag. When a site does not respond (DR
 
 ## Managing sites and dynamic domain
 
-Sites are managed in *Settings, My sites*, from the phone or the PC. None is preconfigured.
+Sites are managed in *Settings, My sites*, from the phone or the PC. It starts with a few tiles for common public services (video, streaming): just a starting point, edit or remove them freely. No Dynamic domain settings are preconfigured: you enter the signature, fallbacks and reference pages yourself.
 
 With *Dynamic domain* you set a **signature**: words that appear on the real page. If the address changes, Salotto tries the last good one, the history, fallback addresses and reference pages. It never opens an address whose page does not contain the signature.
 

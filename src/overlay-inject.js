@@ -160,6 +160,8 @@
   addEventListener(
     "mousemove",
     (e) => {
+      // Eventi sintetici di una pagina (dispatchEvent) non muovono nulla e non mostrano nulla.
+      if (!e.isTrusted) return;
       if (e.clientY <= EDGE) show();
       if (!visible) return;
       const over = buttonAt(e);
@@ -178,6 +180,7 @@
     addEventListener(
       type,
       (e) => {
+        if (!e.isTrusted) return; // un clic finto del sito non può chiamare nav() né essere inghiottito
         const hit = buttonAt(e);
         if (!hit) return;
         // Il sito non deve vedere questo clic (niente play/pausa involontari).

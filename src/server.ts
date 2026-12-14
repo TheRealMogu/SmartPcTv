@@ -462,7 +462,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         // L'indirizzo lo decide il server dall'id: il client non manda mai URL.
         try {
           const r = await opener.open(site);
-          if (!r.ok) reply({ type: "error", message: `Non trovo l'indirizzo di ${site.name}`, ...(r.detail ? { detail: r.detail } : {}) });
+          if (!r.ok && !r.superseded) reply({ type: "error", message: `Non trovo l'indirizzo di ${site.name}`, ...(r.detail ? { detail: r.detail } : {}) });
         } catch (e) {
           console.error(`[open] ${(e as Error).message}`);
           reply({ type: "error", message: "Non riesco ad aprire il sito" });

@@ -28,6 +28,8 @@ export interface OpenHooks {
 export class Opener {
   private cache = new ResolveCache();
   private ctl: AbortController | null = null;
+  /** Numero progressivo dell'ultima apertura richiesta: un'apertura superata non cambia più nulla. */
+  private seq = 0;
   /** Ultimo sito aperto dalla home (serve alle frecce e allo zoom); null sulla home. */
   private currentId: string | null = null;
   /** Il sito aperto o il suo zoom sono cambiati (serve a evidenziare il tasto rapido e il livello). */
@@ -79,29 +81,30 @@ export class Opener {
 
   /** Annulla una ricerca in corso (Indietro o Home dal telefono). */
   cancel(): void {
+    this.seq++;
     this.ctl?.abort();
     this.ctl = null;
   }
 
-  /** ok=false: nessun indirizzo trovato; `detail` dice cosa è stato provato. */
-  async open(site: Site): Promise<{ ok: boolean; detail?: string }> {
+  /** ok=false: nessun indirizzo trovato (`superseded`: un'apertura più recente o un annullamento l'ha superata, nessun errore da mostrare). */
+  async open(site: Site): Promise<{ ok: boolean; detail?: string; superseded?: boolean }> {
     this.cancel();
-    if (!site.dynamic) {
-      await this.go(site.url);
+    const mine = this.seq;
+    const stale = () => this.seq !== mine;
+    const finish = async (url: string) => {
+      if (stale()) return { ok: false, superseded: true };
+      await this.go(url);
+      if (stale()) return { ok: false, superseded: true };
       await this.opened(site);
       return { ok: true };
-    }
+    };
+    if (!site.dynamic) return finish(site.url);
     const cached = this.cache.get(site.id);
-    if (cached) {
-      await this.go(cached);
-      await this.opened(site);
-      return { ok: true };
-    }
+    if (cached) return finish(cached);
     const o = await this.resolve(site);
+    if (stale()) return { ok: false, superseded: true };
     if (!o.resolved) return { ok: false, detail: summarizeSteps(o.steps) || undefined };
-    await this.go(o.resolved.url);
-    await this.opened(site);
-    return { ok: true };
+    return finish(o.resolved.url);
   }
 
   /** "Cerca ora": risolve senza aprire. */

@@ -17,6 +17,7 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
 .b:active{transform:scale(.94)}
 .b:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .hit{touch-action:none;user-select:none;-webkit-user-select:none}
+.ns{scrollbar-width:none}.ns::-webkit-scrollbar{display:none}
 input{font-family:inherit}
 input::placeholder{color:#6B6B73}
 </style>
@@ -26,22 +27,16 @@ input::placeholder{color:#6B6B73}
 
 <!-- TELEFONO -->
 <div style="width: 390px; height: 844px; flex: none; position: relative; overflow: hidden; border-radius: 48px; background: #0B0B0D; box-shadow: 0 0 0 1px #2C2C2E, 0 40px 90px rgba(0,0,0,0.55)">
-<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 59px 20px 34px; display: flex; flex-direction: column; gap: 16px">
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 59px 20px 34px; display: flex; flex-direction: column; gap: 12px">
 
-<div style="display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none">
-<div style="display: flex; align-items: center; gap: 12px">
-<div style="width: 10px; height: 10px; border-radius: 5px; background: #30D158; box-shadow: 0 0 0 4px rgba(48,209,88,0.16)"></div>
-<div><div style="font-size: 17px; font-weight: 600; line-height: 20px">Salotto</div><div style="font-size: 12px; line-height: 16px; color: #98989F">Connesso · sospendi tra 42 min</div></div>
-</div>
-<button class="b" onClick="{{ toggleMenu }}" aria-label="Modo del telecomando" style="height: 40px; padding: 0 14px 0 12px; border-radius: 20px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); color: #F5F5F7; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px">
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>{{modeLabel}}
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-</button>
+<div style="display: flex; align-items: center; justify-content: space-between; height: 32px; flex: none">
+<div style="display: flex; align-items: center; gap: 10px"><div style="width: 9px; height: 9px; border-radius: 5px; background: #30D158; box-shadow: 0 0 0 4px rgba(48,209,88,0.16)"></div><div style="font-size: 15px; font-weight: 600">Salotto</div></div>
+<div style="font-size: 13px; color: #98989F">{{ detected }}</div>
 </div>
 
-<div style="display: flex; gap: 6px; overflow: hidden; height: 76px; flex: none">
-<sc-for list="{{ sites }}" as="s" hint-placeholder-count="5">
-<button class="b" onClick="{{ s.pick }}" style="width: 72px; flex: none; border: 0; background: transparent; padding: 0; color: #F5F5F7; display: flex; flex-direction: column; align-items: center; gap: 6px">
+<div class="ns" style="display: flex; gap: 4px; overflow-x: auto; height: 68px; flex: none; margin: 0 -20px; padding: 0 20px">
+<sc-for list="{{ sites }}" as="s" hint-placeholder-count="6">
+<button class="b" onClick="{{ s.pick }}" style="width: 68px; flex: none; border: 0; background: transparent; padding: 0; color: #F5F5F7; display: flex; flex-direction: column; align-items: center; gap: 5px">
 <div style="{{ s.ringStyle }}"><div style="{{ s.monoStyle }}">{{ s.mono }}</div></div>
 <div style="{{ s.nameStyle }}">{{ s.name }}</div>
 </button>
@@ -52,7 +47,7 @@ input::placeholder{color:#6B6B73}
 <div class="hit" onPointerDown="{{ pDown }}" onPointerUp="{{ pUp }}" onPointerMove="{{ pMove }}" style="position: relative; flex: 1; min-height: 0; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); overflow: hidden">
 <sc-if value="{{ isCat }}" hint-placeholder-val="{{ true }}">
 <div style="position: absolute; left: 0; right: 0; top: 12px; display: flex; justify-content: center; pointer-events: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A4A50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg></div>
-<div style="position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; pointer-events: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A4A50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: center; pointer-events: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A4A50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></div>
 <div style="position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A4A50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></div>
 <div style="position: absolute; right: 10px; top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A4A50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg></div>
 </sc-if>
@@ -60,88 +55,86 @@ input::placeholder{color:#6B6B73}
 <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; left: 14px; right: 14px; top: 14px; height: 48px; box-sizing: border-box; border-radius: 16px; background: rgba(44,44,46,0.96); box-shadow: 0 8px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; font-size: 14px; font-weight: 600">
 <div>{{ toastText }}</div>
-<button class="b" onClick="{{ undoToast }}" style="height: 36px; padding: 0 14px; border-radius: 12px; border: 0; background: #3A3A3C; color: #4DA3FF; font-size: 14px; font-weight: 600">Annulla</button>
+<button class="b" onPointerDown="{{ stop }}" onClick="{{ undoToast }}" style="height: 36px; padding: 0 14px; border-radius: 12px; border: 0; background: #3A3A3C; color: #4DA3FF; font-size: 14px; font-weight: 600">Annulla</button>
 </div>
 </sc-if>
 </div>
 
 <!-- Pannello contestuale -->
+<sc-if value="{{ isPad }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); height: 64px; padding: 0 10px; display: flex; align-items: center; gap: 10px">
+<button class="b" onClick="{{ rightClick }}" style="flex: 1; height: 48px; border-radius: 16px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Clic destro</button>
+<button class="b" onClick="{{ scrollUp }}" style="flex: 1; height: 48px; border-radius: 16px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Scorri su</button>
+<button class="b" onClick="{{ scrollDown }}" style="flex: 1; height: 48px; border-radius: 16px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Scorri giù</button>
+</div>
+</sc-if>
+
 <sc-if value="{{ isCat }}" hint-placeholder-val="{{ true }}">
-<div style="flex: none; height: 232px; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); padding: 0 18px; display: flex; align-items: center; justify-content: space-between">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<button class="b" style="width: 78px; height: 58px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 13px; font-weight: 600">Scorri su</button>
-<button class="b" style="width: 78px; height: 58px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 13px; font-weight: 600">Scorri giù</button>
+<div style="flex: none; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); height: 208px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
+<button class="b" onClick="{{ goText }}" style="width: 84px; height: 56px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Cerca</button>
+<div style="position: relative; width: 176px; height: 176px; border-radius: 88px; background: #2C2C2E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08)">
+<button class="b" onClick="{{ goUp }}" aria-label="Su" style="position: absolute; left: 57px; top: 4px; width: 62px; height: 46px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 23px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg></button>
+<button class="b" onClick="{{ goDown }}" aria-label="Giù" style="position: absolute; left: 57px; bottom: 4px; width: 62px; height: 46px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 23px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></button>
+<button class="b" onClick="{{ goLeft }}" aria-label="Sinistra" style="position: absolute; left: 4px; top: 57px; width: 46px; height: 62px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 23px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button>
+<button class="b" onClick="{{ goRight }}" aria-label="Destra" style="position: absolute; right: 4px; top: 57px; width: 46px; height: 62px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 23px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg></button>
+<button class="b" onClick="{{ goOk }}" aria-label="OK" style="position: absolute; left: 52px; top: 52px; width: 72px; height: 72px; border-radius: 36px; border: 0; background: {{accent}}; color: #fff; font-size: 19px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25)">OK</button>
 </div>
-<div style="position: relative; width: 196px; height: 196px; border-radius: 98px; background: #2C2C2E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08)">
-<button class="b" onClick="{{ goUp }}" aria-label="Su" style="position: absolute; left: 63px; top: 4px; width: 70px; height: 52px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 26px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg></button>
-<button class="b" onClick="{{ goDown }}" aria-label="Giù" style="position: absolute; left: 63px; bottom: 4px; width: 70px; height: 52px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 26px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></button>
-<button class="b" onClick="{{ goLeft }}" aria-label="Sinistra" style="position: absolute; left: 4px; top: 63px; width: 52px; height: 70px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 26px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button>
-<button class="b" onClick="{{ goRight }}" aria-label="Destra" style="position: absolute; right: 4px; top: 63px; width: 52px; height: 70px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; border-radius: 26px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg></button>
-<button class="b" onClick="{{ goOk }}" aria-label="OK" style="position: absolute; left: 58px; top: 58px; width: 80px; height: 80px; border-radius: 40px; border: 0; background: {{accent}}; color: #fff; font-size: 20px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25)">OK</button>
-</div>
-<div style="display: flex; flex-direction: column; gap: 10px">
-<button class="b" style="width: 78px; height: 58px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 13px; font-weight: 600">Cerca</button>
-<button class="b" style="width: 78px; height: 58px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 13px; font-weight: 600">Opzioni</button>
-</div>
+<button class="b" onClick="{{ goOk }}" style="width: 84px; height: 56px; border-radius: 18px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Riprendi</button>
 </div>
 </sc-if>
 
 <sc-if value="{{ isVideo }}" hint-placeholder-val="{{ false }}">
-<div style="flex: none; height: 232px; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); padding: 20px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="flex: none; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); height: 208px; padding: 18px 20px 14px; display: flex; flex-direction: column; justify-content: space-between">
 <div>
 <div style="height: 6px; border-radius: 3px; background: #3A3A3C; position: relative"><div style="{{ progressStyle }}"></div><div style="{{ knobStyle }}"></div></div>
-<div style="display: flex; justify-content: space-between; margin-top: 12px; font-size: 13px; color: #98989F; font-variant-numeric: tabular-nums"><div>{{ elapsed }}</div><div>{{ remain }}</div></div>
+<div style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: #98989F; font-variant-numeric: tabular-nums"><div>{{ elapsed }}</div><div>{{ remain }}</div></div>
 </div>
 <div style="display: flex; align-items: center; justify-content: space-between">
-<button class="b" onClick="{{ back10 }}" aria-label="Indietro di 10 secondi" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 700">−10</button>
-<button class="b" onClick="{{ togglePlay }}" aria-label="Play o pausa" style="width: 84px; height: 84px; border-radius: 42px; border: 0; background: {{accent}}; display: flex; align-items: center; justify-content: center; padding: 0; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25)">
-<sc-if value="{{ playing }}" hint-placeholder-val="{{ true }}"><svg width="36" height="36" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></sc-if>
-<sc-if value="{{ paused }}" hint-placeholder-val="{{ false }}"><svg width="36" height="36" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg></sc-if>
+<button class="b" onClick="{{ back10 }}" aria-label="Indietro di 10 secondi" style="width: 58px; height: 58px; border-radius: 29px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 700">−10</button>
+<button class="b" onClick="{{ togglePlay }}" aria-label="Play o pausa" style="width: 76px; height: 76px; border-radius: 38px; border: 0; background: {{accent}}; display: flex; align-items: center; justify-content: center; padding: 0; box-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25)">
+<sc-if value="{{ playing }}" hint-placeholder-val="{{ true }}"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></sc-if>
+<sc-if value="{{ paused }}" hint-placeholder-val="{{ false }}"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg></sc-if>
 </button>
-<button class="b" onClick="{{ fwd10 }}" aria-label="Avanti di 10 secondi" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 700">+10</button>
-<button class="b" aria-label="Schermo intero" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #2C2C2E; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+<button class="b" onClick="{{ fwd10 }}" aria-label="Avanti di 10 secondi" style="width: 58px; height: 58px; border-radius: 29px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 700">+10</button>
+<button class="b" onClick="{{ fullscreen }}" aria-label="Schermo intero" style="width: 58px; height: 58px; border-radius: 29px; border: 0; background: #2C2C2E; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
 </div>
-<div style="display: flex; gap: 10px">
+<div style="display: flex; gap: 8px">
 <button class="b" onClick="{{ toggleSubs }}" style="{{ subsStyle }}">Sottotitoli</button>
-<button class="b" onClick="{{ cycleSpeed }}" style="flex: 1; height: 44px; border-radius: 14px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Velocità {{ speedLabel }}</button>
-<button class="b" onClick="{{ nextEp }}" style="flex: 1; height: 44px; border-radius: 14px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Prossimo</button>
+<button class="b" onClick="{{ cycleSpeed }}" style="flex: 1; height: 42px; border-radius: 14px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Velocità {{ speedLabel }}</button>
+<button class="b" onClick="{{ nextEp }}" style="flex: 1; height: 42px; border-radius: 14px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 14px; font-weight: 600">Prossimo</button>
 </div>
 </div>
 </sc-if>
 
 <sc-if value="{{ isText }}" hint-placeholder-val="{{ false }}">
-<div style="flex: none; height: 232px; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="flex: none; box-sizing: border-box; border-radius: 30px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07); height: 208px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
 <label for="campo" style="font-size: 13px; color: #98989F">Scrivi qui: il testo compare sulla TV mentre digiti</label>
 <input id="campo" type="text" value="{{ text }}" onInput="{{ onText }}" placeholder="Cerca un titolo" style="height: 56px; box-sizing: border-box; border-radius: 16px; border: 1px solid #3A3A3C; background: #0B0B0D; color: #F5F5F7; font-size: 18px; padding: 0 16px; outline: none">
 <div style="display: flex; gap: 10px">
-<button class="b" onClick="{{ clearText }}" style="flex: 1; height: 52px; border-radius: 16px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 15px; font-weight: 600">Cancella</button>
-<button class="b" onClick="{{ submitText }}" style="flex: 1; height: 52px; border-radius: 16px; border: 0; background: {{accent}}; color: #fff; font-size: 15px; font-weight: 600">Invio</button>
+<button class="b" onClick="{{ clearText }}" style="flex: 1; height: 54px; border-radius: 16px; border: 0; background: #2C2C2E; color: #F5F5F7; font-size: 15px; font-weight: 600">Cancella</button>
+<button class="b" onClick="{{ submitText }}" style="flex: 1; height: 54px; border-radius: 16px; border: 0; background: {{accent}}; color: #fff; font-size: 15px; font-weight: 600">Invio</button>
 </div>
 </div>
 </sc-if>
 
-<!-- Barra fissa -->
-<div style="display: flex; justify-content: space-between; height: 76px; flex: none">
-<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px"><button class="b" aria-label="Indietro" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><div style="font-size: 11px; color: #98989F">Indietro</div></div>
-<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px"><button class="b" onClick="{{ goHome }}" aria-label="Home" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></button><div style="font-size: 11px; color: #98989F">Home</div></div>
-<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px"><button class="b" onClick="{{ goText }}" aria-label="Tastiera" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button><div style="font-size: 11px; color: #98989F">Tastiera</div></div>
-<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px"><button class="b" onClick="{{ volDown }}" aria-label="Volume giù" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5L5 9H2v6h3l5 4zM15 12h6"/></svg></button><div style="font-size: 11px; color: #98989F">Vol −</div></div>
-<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px"><button class="b" onClick="{{ volUp }}" aria-label="Volume su" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5L5 9H2v6h3l5 4zM15 12h6M18 9v6"/></svg></button><div style="font-size: 11px; color: #98989F">Vol +</div></div>
-</div>
-
-</div>
-
-<!-- Menu modo -->
-<sc-if value="{{ menu }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; inset: 0; background: rgba(0,0,0,0.35)"></div>
-<div style="position: absolute; right: 20px; top: 108px; width: 244px; box-sizing: border-box; padding: 6px; border-radius: 22px; background: #2C2C2E; box-shadow: 0 24px 60px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 2px">
+<!-- Modi sempre visibili, nella zona del pollice -->
+<div style="display: flex; gap: 2px; padding: 3px; height: 44px; flex: none; box-sizing: border-box; border-radius: 16px; background: #1C1C1E; box-shadow: inset 0 0 0 1px #2C2C2E, inset 0 1px 0 rgba(255,255,255,0.07)">
 <sc-for list="{{ modes }}" as="m" hint-placeholder-count="4">
-<button class="b" onClick="{{ m.pick }}" style="height: 52px; border-radius: 16px; border: 0; background: {{ m.bg }}; color: #F5F5F7; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 500; text-align: left"><div><div>{{ m.name }}</div><div style="font-size: 12px; color: #98989F; font-weight: 400">{{ m.sub }}</div></div><div style="{{ m.tick }}">✓</div></button>
+<button class="b" onClick="{{ m.pick }}" style="{{ m.style }}">{{ m.name }}</button>
 </sc-for>
 </div>
-</sc-if>
+
+<!-- Barra fissa -->
+<div style="display: flex; justify-content: space-between; height: 70px; flex: none">
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px"><button class="b" onClick="{{ goBack }}" aria-label="Indietro" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><div style="font-size: 11px; color: #98989F">Indietro</div></div>
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px"><button class="b" onClick="{{ goHome }}" aria-label="Home" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></button><div style="font-size: 11px; color: #98989F">Home</div></div>
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px"><button class="b" onClick="{{ goText }}" aria-label="Tastiera" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></button><div style="font-size: 11px; color: #98989F">Tastiera</div></div>
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px"><button class="b" onClick="{{ volDown }}" aria-label="Volume giù" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5L5 9H2v6h3l5 4zM15 12h6"/></svg></button><div style="font-size: 11px; color: #98989F">Vol −</div></div>
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px"><button class="b" onClick="{{ volUp }}" aria-label="Volume su" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: #1C1C1E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5L5 9H2v6h3l5 4zM15 12h6M18 9v6"/></svg></button><div style="font-size: 11px; color: #98989F">Vol +</div></div>
 </div>
 
+</div>
+</div>
 <!-- COLONNA DESTRA: simulazione -->
 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 28px; padding-top: 8px">
 
@@ -160,7 +153,7 @@ input::placeholder{color:#6B6B73}
 
 <sc-if value="{{ tvCat }}" hint-placeholder-val="{{ true }}">
 <div style="position: absolute; inset: 0; padding: 22px 26px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #98989F"><div style="font-size: 14px; font-weight: 600; color: #F5F5F7">Prime Video</div><div>Catalogo</div></div>
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #98989F"><div style="font-size: 14px; font-weight: 600; color: #F5F5F7">{{ siteName }}</div><div>Catalogo</div></div>
 <div style="flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px">
 <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="8"><div style="{{ t.style }}"></div></sc-for>
 </div>
@@ -182,7 +175,7 @@ input::placeholder{color:#6B6B73}
 </sc-if>
 
 <sc-if value="{{ tvPage }}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; inset: 0; padding: 28px 34px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="position: absolute; inset: 0; padding: 28px 34px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; {{ pageShift }}">
 <div style="width: 38%; height: 14px; border-radius: 7px; background: #3A3A3C"></div>
 <div style="width: 92%; height: 9px; border-radius: 5px; background: #2C2C2E"></div>
 <div style="width: 86%; height: 9px; border-radius: 5px; background: #2C2C2E"></div>
@@ -201,9 +194,9 @@ input::placeholder{color:#6B6B73}
 </div>
 
 <div style="display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 22px; color: #98989F">
-<div><span style="color: #F5F5F7; font-weight: 600">Trascina piano</span> sulla superficie: cursore sulla TV.</div>
-<div><span style="color: #F5F5F7; font-weight: 600">Scatto veloce</span> nel catalogo: freccia. Anche con le frecce attive il dito resta un mouse.</div>
-<div><span style="color: #F5F5F7; font-weight: 600">Cambia la scheda</span> a sinistra: il telecomando si adatta da solo, con «Annulla».</div>
+<div><span style="color: #F5F5F7; font-weight: 600">Trascina</span> sulla superficie: il cursore si muove come su un trackpad. <span style="color: #F5F5F7; font-weight: 600">Tocca</span>: clic.</div>
+<div><span style="color: #F5F5F7; font-weight: 600">Scatto veloce</span> con Frecce o Media: freccia, oppure ±10 s. Il trackpad resta sempre attivo.</div>
+<div><span style="color: #F5F5F7; font-weight: 600">Auto</span>: cambia la scheda a sinistra e il pannello si adatta, con «Annulla».</div>
 </div>
 
 </div>
@@ -211,30 +204,44 @@ input::placeholder{color:#6B6B73}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0071E3","options":["#0071E3","#6E56CF","#E5484D","#30A46C"]},"$preview":{"width":1100,"height":940}}'>
 class Component extends DCLogic {
-state = { ctx: 'catalogo', mode: 'auto', menu: false, playing: true, t: 1450, focus: 1, text: '', toast: null, cursor: null, vol: 55, volShow: false, site: 1, subs: false, speed: 0 };
+state = { ctx: 'catalogo', mode: 'auto', kbd: false, playing: true, t: 1450, focus: 1, text: '', toast: null, cursor: { x: 0.5, y: 0.5 }, curVis: false, click: false, scroll: 0, vol: 55, volShow: false, site: 0, subs: false, speed: 0 };
 
 renderVals() {
 const s = this.state;
 const accent = this.props.accent ?? '#0071E3';
 const NAMES = { catalogo: 'Catalogo', video: 'Video', testo: 'Testo', pagina: 'Pagina' };
-const MODE_NAMES = { trackpad: 'Trackpad', frecce: 'Frecce', media: 'Media' };
-const MANUAL = { trackpad: 'pagina', frecce: 'catalogo', media: 'video' };
 const INV = { catalogo: 'frecce', video: 'media', pagina: 'trackpad', testo: 'trackpad' };
-const panel = s.mode === 'auto' ? s.ctx : MANUAL[s.mode];
+const CTX_PANEL = { catalogo: 'catalogo', video: 'video', testo: 'testo', pagina: 'pad' };
+const MODE_PANEL = { trackpad: 'pad', frecce: 'catalogo', media: 'video' };
+const panel = s.kbd ? 'testo' : (s.mode === 'auto' ? CTX_PANEL[s.ctx] : MODE_PANEL[s.mode]);
 const DUR = 3840;
 const fmt = (n) => { n = Math.max(0, Math.round(n)); const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60); const x = n % 60; const ss = String(x).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
 const SPEEDS = ['1×', '1,25×', '1,5×', '2×'];
+const clamp = (v) => Math.min(1, Math.max(0, v));
 
-const changeCtx = (next) => {
+const changeCtx = (next, keepKbd) => {
 const cur = this.state;
-if (next === cur.ctx) return;
-const upd = { ctx: next, cursor: null };
+const upd = { ctx: next, scroll: 0 };
+if (!keepKbd) upd.kbd = false;
+if (next !== cur.ctx) {
 if (cur.mode === 'auto') {
 upd.toast = { text: 'Passato a ' + NAMES[next], prev: cur.ctx };
 clearTimeout(this._tt);
-this._tt = setTimeout(() => this.setState({ toast: null }), 2800);
+this._tt = setTimeout(() => this.setState({ toast: null }), 3000);
+}
 }
 this.setState(upd);
+};
+
+const showCursor = (extra) => {
+this.setState({ curVis: true, ...extra });
+clearTimeout(this._ct);
+this._ct = setTimeout(() => this.setState({ curVis: false }), 3000);
+};
+const pulse = () => {
+showCursor({ click: true });
+clearTimeout(this._kt);
+this._kt = setTimeout(() => this.setState({ click: false }), 220);
 };
 
 const arrow = (dir) => {
@@ -244,7 +251,7 @@ if (dir === 'left' && col > 0) n = f - 1;
 if (dir === 'right' && col < 3) n = f + 1;
 if (dir === 'up' && row > 0) n = f - 4;
 if (dir === 'down' && row < 1) n = f + 4;
-this.setState({ focus: n, cursor: null });
+this.setState({ focus: n, curVis: false });
 };
 
 const showVol = (v) => {
@@ -254,55 +261,71 @@ this._vt = setTimeout(() => this.setState({ volShow: false }), 1400);
 };
 
 const togglePlay = () => this.setState({ playing: !this.state.playing });
+const seek = (d) => this.setState({ t: Math.min(DUR, Math.max(0, this.state.t + d)) });
+const okSelect = () => changeCtx('video');
 
-const pDown = (e) => { this._p = { x: e.clientX, y: e.clientY, t: Date.now() }; };
+// Trackpad relativo. Con Frecce e Media il primo quarto di secondo e' riservato allo scatto.
+const gated = panel === 'catalogo' || panel === 'video';
+const pDown = (e) => {
+try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}
+this._p = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: Date.now(), moved: false, w: e.currentTarget.getBoundingClientRect().width };
+};
 const pMove = (e) => {
 const p = this._p; if (!p) return;
-const slow = Date.now() - p.t > 260;
-if (panel === 'catalogo' && !slow) return;
-const r = e.currentTarget.getBoundingClientRect();
-const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-this.setState({ cursor: { x, y } });
+const dx = e.clientX - p.lx; const dy = e.clientY - p.ly;
+p.lx = e.clientX; p.ly = e.clientY;
+if (gated && Date.now() - p.t < 260) return;
+if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
+p.moved = true;
+const c = this.state.cursor;
+showCursor({ cursor: { x: clamp(c.x + dx / 300), y: clamp(c.y + dy / 170) } });
 };
 const pUp = (e) => {
 const p = this._p; if (!p) return; this._p = null;
 const dx = e.clientX - p.x; const dy = e.clientY - p.y;
 const dist = Math.hypot(dx, dy); const dt = Date.now() - p.t;
-if (dist > 36 && dt < 260) {
+if (!p.moved && dist > 36 && dt < 260) {
 if (panel === 'catalogo') arrow(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-else if (panel === 'video' && Math.abs(dx) > Math.abs(dy)) this.setState({ t: Math.min(DUR, Math.max(0, this.state.t + (dx > 0 ? 10 : -10))) });
-} else if (dist < 8 && panel === 'video') togglePlay();
+else if (panel === 'video' && Math.abs(dx) > Math.abs(dy)) seek(dx > 0 ? 10 : -10);
+else if (panel === 'video') showVol(clamp(this.state.vol / 100 + (dy < 0 ? 0.05 : -0.05)) * 100);
+return;
+}
+if (!p.moved && dist < 10 && dt < 320) {
+if (this.state.curVis) { pulse(); if (panel === 'video') togglePlay(); }
+else if (panel === 'catalogo') okSelect();
+else if (panel === 'video') togglePlay();
+else pulse();
+}
 };
 
 const SITES = [
+{ name: 'Disney+', mono: 'D+', bg: '#14264A' },
+{ name: 'Twitch', mono: 'Tw', bg: '#3B2257' },
 { name: 'Netflix', mono: 'N', bg: '#4A1621' },
 { name: 'Prime Video', mono: 'PV', bg: '#0B3F4A' },
 { name: 'YouTube', mono: 'Y', bg: '#2E3440' },
-{ name: 'RaiPlay', mono: 'R', bg: '#3B2257' },
-{ name: 'Infinity+', mono: 'I+', bg: '#3A3F1D' }
+{ name: 'RaiPlay', mono: 'R', bg: '#3A3F1D' }
 ];
 const sites = SITES.map((x, i) => {
 const on = i === s.site;
 return {
 name: x.name, mono: x.mono,
-ringStyle: 'width: 56px; height: 56px; border-radius: 28px; box-sizing: border-box; display: flex; align-items: center; justify-content: center;' + (on ? ' box-shadow: 0 0 0 3px #0B0B0D, 0 0 0 5px #fff;' : ''),
-monoStyle: 'width: 56px; height: 56px; border-radius: 28px; background: ' + x.bg + '; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12)',
-nameStyle: 'font-size: 11px; line-height: 14px; color: ' + (on ? '#F5F5F7' : '#98989F'),
-pick: () => { this.setState({ site: i }); changeCtx('catalogo'); }
+ringStyle: 'width: 50px; height: 50px; border-radius: 25px; box-sizing: border-box; display: flex; align-items: center; justify-content: center;' + (on ? ' box-shadow: 0 0 0 3px #0B0B0D, 0 0 0 5px #fff;' : ''),
+monoStyle: 'width: 50px; height: 50px; border-radius: 25px; background: ' + x.bg + '; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12)',
+nameStyle: 'font-size: 11px; line-height: 13px; white-space: nowrap; color: ' + (on ? '#F5F5F7' : '#98989F'),
+pick: () => { this.setState({ site: i, focus: 1 }); changeCtx('catalogo'); }
 };
 });
 
 const modes = [
-{ id: 'auto', name: 'Auto', sub: 'Si adatta a cosa stai facendo' },
-{ id: 'trackpad', name: 'Trackpad', sub: 'Solo superficie' },
-{ id: 'frecce', name: 'Frecce', sub: 'Croce con OK' },
-{ id: 'media', name: 'Media', sub: 'Controlli video' }
+{ id: 'auto', name: 'Auto' },
+{ id: 'trackpad', name: 'Trackpad' },
+{ id: 'frecce', name: 'Frecce' },
+{ id: 'media', name: 'Media' }
 ].map((m) => ({
-name: m.name, sub: m.sub,
-bg: m.id === s.mode ? '#3A3A3C' : 'transparent',
-tick: 'font-size: 16px; color: ' + accent + '; opacity: ' + (m.id === s.mode ? 1 : 0),
-pick: () => this.setState({ mode: m.id, menu: false, toast: null })
+name: m.name,
+style: 'flex: 1; border: 0; border-radius: 13px; font-size: 14px; font-weight: 600; color: ' + (m.id === s.mode ? '#F5F5F7' : '#98989F') + '; background: ' + (m.id === s.mode ? '#3A3A3C' : 'transparent') + '; box-shadow: ' + (m.id === s.mode ? 'inset 0 1px 0 rgba(255,255,255,0.1)' : 'none'),
+pick: () => this.setState({ mode: m.id, kbd: false, toast: null })
 }));
 
 const sims = ['catalogo', 'video', 'testo', 'pagina'].map((c) => ({
@@ -313,39 +336,45 @@ pick: () => changeCtx(c)
 
 const PAL = ['#3B2257', '#0B3F4A', '#4A1621', '#2E3440', '#3A3F1D', '#1F3A5F', '#4A3216', '#2B3D2E'];
 const tiles = PAL.map((c, i) => ({
-style: 'position: relative; border-radius: 10px; background: ' + c + '; box-shadow: inset 0 1px 0 rgba(255,255,255,0.1)' + (i === s.focus ? ', 0 0 0 3px #fff; transform: scale(1.06); z-index: 2' : '') + '; transition: transform .15s ease'
+style: 'position: relative; border-radius: 10px; background: ' + c + '; box-shadow: inset 0 1px 0 rgba(255,255,255,0.1)' + (i === s.focus ? ', 0 0 0 3px #fff' : '') + '; transform: ' + (i === s.focus ? 'scale(1.06)' : 'none') + '; z-index: ' + (i === s.focus ? 2 : 0) + '; transition: transform .15s ease'
 }));
 
 const surfaceHints = {
-catalogo: 'Scatto veloce: freccia · Trascina piano: cursore',
-video: 'Tocca: play o pausa · Scorri di lato: ±10 s',
+catalogo: 'Scatto: freccia · Trascina: cursore · Tocca: OK',
+video: 'Tocca: play · Scatto di lato: ±10 s · Trascina: cursore',
 testo: 'Trascina: cursore · Tocca: clic',
-pagina: 'Trascina: cursore · Tocca: clic · Due dita: scorri'
+pad: 'Trascina: cursore · Tocca: clic'
 };
+const detected = s.mode === 'auto' ? 'Auto · ' + NAMES[s.ctx] : 'Modo manuale';
+const pageShift = 'transform: translateY(' + (-s.scroll * 34) + 'px); transition: transform .2s ease';
 
 return {
-accent,
-modeLabel: s.mode === 'auto' ? 'Auto · ' + NAMES[s.ctx] : MODE_NAMES[s.mode],
-toggleMenu: () => this.setState({ menu: !this.state.menu }),
-menu: s.menu, modes, sims, sites, tiles,
-isCat: panel === 'catalogo', isVideo: panel === 'video', isText: panel === 'testo',
+accent, detected, modes, sims, sites, tiles,
+siteName: SITES[s.site].name,
+stop: (e) => e.stopPropagation(),
+isCat: panel === 'catalogo', isVideo: panel === 'video', isText: panel === 'testo', isPad: panel === 'pad',
 surfaceHint: surfaceHints[panel],
 hasToast: !!s.toast, toastText: s.toast ? s.toast.text : '',
 undoToast: () => this.setState({ mode: INV[s.toast ? s.toast.prev : 'pagina'] || 'trackpad', toast: null }),
 pDown, pUp, pMove,
 goUp: () => arrow('up'), goDown: () => arrow('down'), goLeft: () => arrow('left'), goRight: () => arrow('right'),
-goOk: () => changeCtx('video'),
+goOk: okSelect,
 goHome: () => changeCtx('catalogo'),
-goText: () => changeCtx('testo'),
+goBack: () => changeCtx('catalogo'),
+goText: () => changeCtx('testo', true) || this.setState({ kbd: true }),
+rightClick: () => pulse(),
+scrollUp: () => this.setState({ scroll: Math.max(0, s.scroll - 1) }),
+scrollDown: () => this.setState({ scroll: Math.min(4, s.scroll + 1) }),
+pageShift,
+fullscreen: () => this.setState({ toast: { text: 'Schermo intero', prev: s.ctx } }) || (clearTimeout(this._tt), this._tt = setTimeout(() => this.setState({ toast: null }), 1600)),
 playing: s.playing, paused: !s.playing, togglePlay,
-back10: () => this.setState({ t: Math.max(0, s.t - 10) }),
-fwd10: () => this.setState({ t: Math.min(DUR, s.t + 10) }),
+back10: () => seek(-10), fwd10: () => seek(10),
 elapsed: fmt(s.t), remain: '−' + fmt(DUR - s.t),
 progressStyle: 'width: ' + (s.t / DUR * 100) + '%; height: 100%; border-radius: 3px; background: #F5F5F7',
 knobStyle: 'position: absolute; top: -6px; left: calc(' + (s.t / DUR * 100) + '% - 9px); width: 18px; height: 18px; border-radius: 9px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.4)',
 subs: s.subs,
 toggleSubs: () => this.setState({ subs: !s.subs }),
-subsStyle: 'flex: 1; height: 44px; border-radius: 14px; border: 0; font-size: 14px; font-weight: 600; color: ' + (s.subs ? '#fff' : '#F5F5F7') + '; background: ' + (s.subs ? accent : '#2C2C2E'),
+subsStyle: 'flex: 1; height: 42px; border-radius: 14px; border: 0; font-size: 14px; font-weight: 600; color: ' + (s.subs ? '#fff' : '#F5F5F7') + '; background: ' + (s.subs ? accent : '#2C2C2E'),
 cycleSpeed: () => this.setState({ speed: (s.speed + 1) % 4 }),
 speedLabel: SPEEDS[s.speed],
 nextEp: () => this.setState({ t: 0, playing: true }),
@@ -355,10 +384,10 @@ clearText: () => this.setState({ text: '' }),
 submitText: () => changeCtx('catalogo'),
 volDown: () => showVol(Math.max(0, s.vol - 5)),
 volUp: () => showVol(Math.min(100, s.vol + 5)),
-volShow: s.volShow, vol: s.vol,
+volShow: s.volShow, vol: Math.round(s.vol),
 tvCat: s.ctx === 'catalogo', tvVideo: s.ctx === 'video', tvText: s.ctx === 'testo', tvPage: s.ctx === 'pagina',
-hasCursor: !!s.cursor && s.ctx !== 'video' && s.ctx !== 'testo',
-cursorStyle: s.cursor ? 'position: absolute; left: ' + (s.cursor.x * 100) + '%; top: ' + (s.cursor.y * 100) + '%; width: 18px; height: 18px; margin: -3px 0 0 -3px; border-radius: 9px; background: #fff; box-shadow: 0 0 0 2px #0B0B0D, 0 4px 10px rgba(0,0,0,0.5); pointer-events: none' : ''
+hasCursor: s.curVis,
+cursorStyle: 'position: absolute; left: ' + (s.cursor.x * 100) + '%; top: ' + (s.cursor.y * 100) + '%; width: 18px; height: 18px; margin: -3px 0 0 -3px; border-radius: 9px; background: ' + (s.click ? accent : '#fff') + '; transform: scale(' + (s.click ? 1.7 : 1) + '); transition: transform .12s ease; box-shadow: 0 0 0 2px #0B0B0D, 0 4px 10px rgba(0,0,0,0.5); pointer-events: none'
 };
 }
 }

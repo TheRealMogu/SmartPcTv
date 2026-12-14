@@ -15,7 +15,6 @@ export const HOST = "127.0.0.1";
 export const PORT = Number(env.SALOTTO_PORT ?? 3000);
 
 export const DEBUG_HOST = "127.0.0.1";
-export const DEBUG_PORT = 9222;
 
 export const TV_URL = `http://${HOST}:${PORT}/tv`;
 

@@ -1,12 +1,11 @@
 import { spawn } from "node:child_process";
-import { readFile, realpath } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, realpath, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { ensurePrivateDir } from "./fsutil.js";
+import { debugBase, debugState, type PortState } from "./devtools.js";
 import WebSocket from "ws";
 import { isWebUrl } from "./sites.js";
-import { CHROME_BIN, CONFIG_DIR, CHROME_PROFILE_DIR, DEBUG_HOST, DEBUG_PORT, TV_URL } from "./config.js";
-
-const DEBUG_BASE = `http://${DEBUG_HOST}:${DEBUG_PORT}`;
+import { CHROME_BIN, CONFIG_DIR, CHROME_PROFILE_DIR, DEBUG_HOST, TV_URL } from "./config.js";
 
 interface Target {
   id: string;
@@ -15,7 +14,7 @@ interface Target {
   webSocketDebuggerUrl?: string;
 }
 
-async function getJson<T>(path: string, timeoutMs = 1500, base: string = DEBUG_BASE): Promise<T> {
+async function getJson<T>(path: string, timeoutMs = 1500, base: string = debugBase()): Promise<T> {
   const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
@@ -54,15 +53,15 @@ export function parseActivePort(text: string): { port: number; path: string } | 
  * Il browser che risponde su `wsUrl` è quello che ha scritto `DevToolsActivePort` nel nostro profilo?
  * Stessa porta, stesso host locale, stesso percorso (l'id cambia a ogni avvio, quindi un file vecchio non basta).
  */
-export function sameBrowser(wsUrl: string, active: { port: number; path: string } | null, port: number = DEBUG_PORT): boolean {
-  if (!active || active.port !== port) return false;
+export function sameBrowser(wsUrl: string, active: { port: number; path: string } | null): boolean {
+  if (!active) return false;
   let u: URL;
   try {
     u = new URL(wsUrl);
   } catch {
     return false;
   }
-  return u.protocol === "ws:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) && Number(u.port) === port && u.pathname === active.path;
+  return u.protocol === "ws:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) && Number(u.port) === active.port && u.pathname === active.path;
 }
 
 /**
@@ -81,48 +80,76 @@ export function pickManagedTab(pages: Target[], managedId: string | null, home: 
 
 /** Dove e come si controlla il Chrome. I valori veri sono quelli di config; le prove danno i loro. */
 export interface BrowserSite {
-  base: string;
-  port: number;
   profile: string;
   dataDir: string;
-  /** Tentativi (a 200 ms) in attesa che Chrome scriva il file della porta dopo l'avvio. */
+  /** Tentativi (a 200 ms) in attesa che Chrome scriva il file della porta. */
   tries: number;
+  /** Dove si tiene la porta scoperta. */
+  state: PortState;
 }
-const REAL_SITE: BrowserSite = { base: DEBUG_BASE, port: DEBUG_PORT, profile: CHROME_PROFILE_DIR, dataDir: CONFIG_DIR, tries: 10 };
+const REAL_SITE: BrowserSite = { profile: CHROME_PROFILE_DIR, dataDir: CONFIG_DIR, tries: 3, state: debugState };
+/** Dopo l'avvio Chrome impiega un po' a scrivere il file: si aspetta fino a circa 5 s. */
+const LAUNCH_TRIES = 25;
 
-/** Una sola verifica per ogni avvio di Chrome (l'indirizzo del browser è diverso a ogni avvio). */
+/** Una sola verifica per ogni avvio di Chrome (l'id del browser cambia a ogni avvio). */
 let verifiedBrowser: string | null = null;
 
 /**
- * Il Chrome sulla porta di debug è quello avviato da Salotto col profilo dedicato? Chrome scrive
- * `DevToolsActivePort` (porta e percorso del browser) nella cartella del profilo che usa: un Chrome estraneo
- * scrive altrove, quindi il suo percorso non compare nel nostro file. Si confronta con l'indirizzo che la porta
- * dichiara in /json/version. Non serve nessun flag speciale né chiedere nulla a Chrome. Nel dubbio: no.
+ * Trova il Chrome di Salotto e ne verifica l'identità. Chrome, avviato con porta 0, scrive nel PROPRIO profilo
+ * `DevToolsActivePort`: riga 1 la porta scelta, riga 2 `/devtools/browser/<id>`. Si legge quello del profilo
+ * dedicato (risolto con `realpath`) e si controlla che la porta risponda e che /json/version dichiari lo stesso
+ * id: un file rimasto da un Chrome chiuso o crollato non passa (porta muta o id diverso) e si ignora.
+ * Un Chrome estraneo non scrive nel nostro profilo, quindi non può passare. Nel dubbio: errore.
+ * Ritorna l'indirizzo WebSocket del browser e ricorda la porta in `site.state`.
  */
-export async function verifyBrowser(site: BrowserSite = REAL_SITE): Promise<string> {
-  const v = await getJson<{ webSocketDebuggerUrl?: string }>("/json/version", 1500, site.base);
-  const url = v.webSocketDebuggerUrl;
-  if (!url) throw new Error("Chrome non espone il suo indirizzo DevTools");
-  if (site === REAL_SITE && verifiedBrowser === url) return url;
+export async function verifyBrowser(site: BrowserSite = REAL_SITE, tries: number = site.tries): Promise<string> {
   const profile = await resolveProfile(site.profile, site.dataDir);
-  for (let i = 0; ; i++) {
-    const text = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
-    if (sameBrowser(url, parseActivePort(text), site.port)) break;
-    if (i + 1 >= site.tries) throw new Error(`il Chrome sulla porta ${site.port} non è quello di Salotto (non risulta dal suo profilo): non lo comando`);
-    await new Promise((r) => setTimeout(r, 200));
+  let why = "nessun Chrome di Salotto in esecuzione";
+  for (let i = 0; i < Math.max(1, tries); i++) {
+    const active = parseActivePort(await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => ""));
+    if (active) {
+      try {
+        const base = `http://${DEBUG_HOST}:${active.port}`;
+        const v = await getJson<{ webSocketDebuggerUrl?: string }>("/json/version", 1000, base);
+        if (v.webSocketDebuggerUrl && sameBrowser(v.webSocketDebuggerUrl, active)) {
+          site.state.port = active.port;
+          if (site === REAL_SITE) verifiedBrowser = v.webSocketDebuggerUrl;
+          return v.webSocketDebuggerUrl;
+        }
+        why = `il Chrome sulla porta ${active.port} non è quello di Salotto (id diverso da quello del suo profilo): non lo comando`;
+      } catch {
+        why = "il file DevToolsActivePort è vecchio (la porta non risponde)";
+      }
+    } else why = "DevToolsActivePort non trovato nel profilo di Salotto";
+    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 200));
   }
-  if (site === REAL_SITE) verifiedBrowser = url;
-  return url;
+  if (site === REAL_SITE) verifiedBrowser = null;
+  site.state.port = null;
+  throw new Error(why);
 }
 
-/** true se un Chrome risponde sulla porta di debug locale. */
+/** true se il Chrome di Salotto (verificato, non uno qualunque) è in esecuzione. */
 export async function chromeAlive(site: BrowserSite = REAL_SITE): Promise<boolean> {
   try {
-    await getJson("/json/version", 1500, site.base);
+    await verifyBrowser(site, 1);
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Prepara il profilo dedicato. Prima si RISOLVE e si valida (realpath, deve stare dentro la cartella dati), poi
+ * soltanto sul percorso risolto si fa chmod: nessun permesso fuori dalla cartella dati viene mai toccato, anche
+ * se il profilo fosse un collegamento. Il file della porta rimasto da un avvio precedente si toglie.
+ */
+export async function prepareProfile(site: Pick<BrowserSite, "profile" | "dataDir"> = REAL_SITE): Promise<string> {
+  await ensurePrivateDir(site.dataDir);
+  if (!(await lstat(site.profile).catch(() => null))) await mkdir(site.profile, { mode: 0o700 }); // nuovo: nessun collegamento da seguire
+  const real = await resolveProfile(site.profile, site.dataDir);
+  await chmod(real, 0o700).catch(() => {});
+  await unlink(join(real, "DevToolsActivePort")).catch(() => {});
+  return real;
 }
 
 /**
@@ -131,13 +158,12 @@ export async function chromeAlive(site: BrowserSite = REAL_SITE): Promise<boolea
  * Il profilo di tutti i giorni (~/.config/google-chrome) non viene mai usato.
  */
 export async function launchChrome(): Promise<void> {
-  await ensurePrivateDir(CONFIG_DIR);
-  await ensurePrivateDir(CHROME_PROFILE_DIR);
-  // Il profilo deve stare davvero nella cartella dati (symlink compresi), mai altrove.
-  const profile = await resolveProfile();
+  const profile = await prepareProfile();
   const args = [
     `--user-data-dir=${profile}`,
-    `--remote-debugging-port=${DEBUG_PORT}`,
+    // Porta 0 = una porta libera scelta dal sistema; Chrome la scrive in DevToolsActivePort nel profilo
+    // (con una porta fissa non scrive quel file, e senza il file l'identità non si può verificare).
+    "--remote-debugging-port=0",
     `--remote-debugging-address=${DEBUG_HOST}`,
     // Cookie e password cifrati con una chiave fissa, non con quella del
     // portachiavi GNOME: i login restano validi anche se il portachiavi è
@@ -153,47 +179,24 @@ export async function launchChrome(): Promise<void> {
   child.unref();
 }
 
-async function waitAlive(timeoutMs: number, site: BrowserSite = REAL_SITE): Promise<boolean> {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    if (await chromeAlive(site)) return true;
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return false;
-}
-
 /**
- * Se Chrome è già su, lo riusa; altrimenti lo lancia e aspetta la porta. In ogni caso, prima di dire "ok"
- * verifica che quel Chrome sia davvero il nostro. Il motivo del rifiuto resta in `lastChromeError`.
+ * Se il Chrome di Salotto è già su (anche partito prima di questo avvio di Salotto), si riaggancia: si legge
+ * DevToolsActivePort e si verifica l'id. Altrimenti lo lancia (porta 0) e aspetta il file fino a circa 5 s.
+ * In ogni caso dice "ok" solo dopo la verifica d'identità; il motivo del rifiuto resta in `lastChromeError`.
  */
-export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => Promise<void> = launchChrome, waitMs = 15_000): Promise<boolean> {
+export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => Promise<void> = launchChrome, tries: number = LAUNCH_TRIES): Promise<boolean> {
   lastChromeError = null;
-  const verified = async (): Promise<boolean> => {
-    try {
-      await verifyBrowser(site);
-      return true;
-    } catch (e) {
-      lastChromeError = (e as Error).message;
-      console.error(`[chrome] ${lastChromeError}`);
-      return false;
-    }
-  };
-  // Una porta di debug occupata da un altro Chrome (o da altro) non si usa e non si riempie con un secondo Chrome.
-  if (await chromeAlive(site)) return verified();
+  if (await chromeAlive(site)) return true;
   console.log("[chrome] non attivo, lo lancio col profilo dedicato");
   try {
     await launch();
+    await verifyBrowser(site, tries);
+    return true;
   } catch (e) {
     lastChromeError = (e as Error).message;
     console.error(`[chrome] ${lastChromeError}`);
     return false;
   }
-  if (!(await waitAlive(waitMs, site))) {
-    lastChromeError = `la porta ${site.port} non risponde dopo ${Math.round(waitMs / 1000)} s`;
-    console.error(`[chrome] ${lastChromeError}`);
-    return false;
-  }
-  return verified();
 }
 
 /** Perché l'ultimo `ensureChrome()` ha detto no (null se è andato bene). */
@@ -237,7 +240,7 @@ async function pageTarget(): Promise<Target> {
       const homes = (await list()).filter((t) => t.type === "page" && isHomeUrl(t.url));
       if (homes.length > 1) throw new Error("più schede sulla home di Salotto: non so quale comandare");
     }
-    const res = await fetch(`${DEBUG_BASE}/json/new?${encodeURIComponent(TV_URL)}`, { method: "PUT", signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${debugBase()}/json/new?${encodeURIComponent(TV_URL)}`, { method: "PUT", signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error("non riesco ad aprire la scheda di Salotto");
     const created = (await res.json()) as Target;
     tab = created.webSocketDebuggerUrl ? created : (await list()).find((t) => t.id === created.id) ?? null;

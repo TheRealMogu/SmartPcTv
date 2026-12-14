@@ -1,7 +1,8 @@
 // Prova a mano su un Chrome VERO (da lanciare sul mini PC): avvio, identità, scheda gestita, chiusura.
 //   npx tsx scripts/verifica-chrome.ts
-// Usa una cartella dati temporanea (mai il profilo di tutti i giorni) e la porta di debug di Salotto (9222):
-// se un altro Chrome la occupa, l'avvio risulta KO. Serve un display (Chrome si apre a tutto schermo).
+// Usa una cartella dati temporanea (mai il profilo di tutti i giorni) e una porta di debug scelta dal sistema
+// (Chrome parte con --remote-debugging-port=0 e la scrive in DevToolsActivePort). Serve un display (Chrome si apre a tutto
+// schermo); senza display o come root si può indicare in SALOTTO_CHROME uno script che aggiunge --headless=new e --no-sandbox.
 import { createServer } from "node:http";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ process.env.SALOTTO_DIR = dir;
 process.env.SALOTTO_PORT ??= "3999";
 const c = await import("../src/chrome.js");
 const cfg = await import("../src/config.js");
+const dt = await import("../src/devtools.js");
 
 let ko = 0;
 const report = (nome: string, ok: boolean, dettaglio = "") => {
@@ -26,7 +28,7 @@ await new Promise<void>((r) => tv.listen(cfg.PORT, "127.0.0.1", () => r()));
 try {
   // 1. Avvio
   const started = await c.ensureChrome();
-  report("avvio", started, started ? `porta ${cfg.DEBUG_PORT}` : (c.lastChromeError ?? "Chrome non partito"));
+  report("avvio", started, started ? `porta ${dt.debugState.port}` : (c.lastChromeError ?? "Chrome non partito"));
 
   if (started) {
     // 2. Verifica d'identità (DevToolsActivePort nel profilo dedicato)
@@ -40,7 +42,7 @@ try {
 
     // 3. Scheda gestita: comanda solo la scheda sulla home di Salotto
     try {
-      const tabs = (await (await fetch(`http://${cfg.DEBUG_HOST}:${cfg.DEBUG_PORT}/json/list`)).json()) as Array<{ type: string; url: string }>;
+      const tabs = (await (await fetch(`${dt.debugBase()}/json/list`)).json()) as Array<{ type: string; url: string }>;
       const homes = tabs.filter((t) => t.type === "page" && c.isHomeUrl(t.url));
       const r = (await c.cdp("Runtime.evaluate", { expression: "location.href", returnByValue: true })) as { result?: { value?: string } };
       const href = r.result?.value ?? "";

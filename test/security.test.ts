@@ -329,10 +329,9 @@ test("overlay: il binding accetta solo home e indietro, ha nome casuale e lo scr
 });
 
 test("rete: il server ascolta solo su 127.0.0.1 (e sull'IP della LAN se c'è), Chrome DevTools solo su 127.0.0.1", async () => {
-  const { HOST, DEBUG_HOST, DEBUG_PORT } = await import("../src/config.js");
+  const { HOST, DEBUG_HOST } = await import("../src/config.js");
   assert.equal(HOST, "127.0.0.1");
   assert.equal(DEBUG_HOST, "127.0.0.1");
-  assert.ok(DEBUG_PORT > 0);
   const { readdir } = await import("node:fs/promises");
   const files = (await readdir(new URL("../src", import.meta.url))).filter((f) => f.endsWith(".ts"));
   const routes = (await readdir(new URL("../src/routes", import.meta.url))).map((f) => `routes/${f}`);
@@ -342,7 +341,8 @@ test("rete: il server ascolta solo su 127.0.0.1 (e sull'IP della LAN se c'è), C
   }
   const chrome = await readFile(new URL("../src/chrome.ts", import.meta.url), "utf8");
   assert.match(chrome, /--remote-debugging-address=\$\{DEBUG_HOST\}/);
-  assert.match(chrome, /--remote-debugging-port=\$\{DEBUG_PORT\}/);
+  assert.match(chrome, /"--remote-debugging-port=0"/, "porta scelta dal sistema: solo così Chrome scrive DevToolsActivePort");
+  assert.ok(!/--remote-debugging-port=\$|9222/.test(chrome), "nessuna porta fissa");
 });
 
 test("processi: solo argomenti in elenco, mai una shell", async () => {

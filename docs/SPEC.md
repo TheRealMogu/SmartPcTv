@@ -59,7 +59,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
 
 - Si avvia con un profilo dedicato: `--user-data-dir=~/.config/salotto/chrome-profile`.
 - Gli adblocker li installo io a mano dallo store, una volta sola. Il programma **non** li gestisce e **non** usa modalità headless o flag che disattivano le estensioni.
-- Porta di debug solo locale: `--remote-debugging-port=9222` con bind su `127.0.0.1`.
+- Porta di debug solo locale: `--remote-debugging-port=0` (porta libera scelta dal sistema) con `--remote-debugging-address=127.0.0.1`. Con una porta fissa Chrome non scrive `DevToolsActivePort`; con la porta 0 sì, nel profilo dedicato: riga 1 la porta, riga 2 `/devtools/browser/<id>`. Salotto legge quel file e verifica che `/json/version` su quella porta dichiari lo stesso id.
 - Sempre `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non dipendono dal portachiavi GNOME. Senza, Chrome usa chiavi diverse a seconda che il portachiavi sia disponibile o no (sessione con login automatico, avvio da systemd, portachiavi bloccato) e i login già salvati diventano illeggibili, quindi "non restano". Compromesso: la cifratura non protegge da altri processi dello stesso utente. Accettabile su un mini PC da salotto.
 - Si avvia a schermo intero sulla home `/tv`.
 - Se Chrome è già aperto, il programma lo riusa; se è chiuso, lo rilancia.
@@ -179,7 +179,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 **Istanza unica**
 
 - Lock file in `$XDG_RUNTIME_DIR/salotto.lock` con il pid. Se il pid è vivo, un secondo avvio non apre un secondo server né un secondo Chrome: chiama `POST /api/focus` (solo da loopback) sull'istanza esistente, che porta Chrome in primo piano (`Page.bringToFront`) e lo riporta sulla home. Se il pid non esiste più, il lock è vecchio e si ignora.
-- Chrome dedicato: se la porta 9222 risponde, si riusa sempre quello (già in 5.1).
+- Chrome dedicato: se il suo `DevToolsActivePort` punta a un Chrome che risponde con lo stesso id, Salotto si riaggancia a quello (anche se è partito prima di lui); un file vecchio (porta muta o id diverso) si ignora e Chrome si rilancia.
 
 **Sospendi (dal telefono)**
 

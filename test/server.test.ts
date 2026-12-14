@@ -312,7 +312,9 @@ test("riavvio del server: il telefono abbinato resta valido; secondo telefono; r
   assert.equal(d2.qrPrompt(), false, "chiuso: non riappare");
   const d3 = new DeviceStore(join(dir, "devices.json"), join(dir, "local.token"));
   await d3.load();
-  assert.equal(d3.qrPrompt(), false, "nemmeno dopo un riavvio");
+  assert.equal(d3.qrPrompt(), true, "dopo un riavvio, senza telefoni, il QR ricompare (la chiusura vale solo per questa esecuzione)");
+  await d3.dismissQr();
+  assert.equal(d3.qrPrompt(), false);
   await d3.addPhone("Nuovo");
   await d3.remove(d3.phones()[0]!.id);
   assert.equal(d3.qrPrompt(), true, "lo stato è cambiato: si riparte");
@@ -539,4 +541,28 @@ test("sicurezza: il socket di ascolto è su 127.0.0.1, non su tutte le interfacc
   const a = running.app.server.address() as { address: string; port: number };
   assert.equal(a.address, "127.0.0.1");
   assert.equal(a.port, port);
+});
+
+test("regressione QR: \"Questo PC\" non è un telefono — con il solo PC abbinato il QR parte, il conteggio è 0", async () => {
+  for (const p of devices.phones()) await devices.remove(p.id);
+  // "Questo PC" c'è e ha fatto l'abbinamento locale
+  assert.ok(devices.list().some((d) => d.kind === "pc"));
+  assert.equal(devices.phones().length, 0);
+  assert.equal(devices.qrPrompt(), true);
+  const ws = wsConnect();
+  const msgs: any[] = [];
+  ws.on("message", (d) => msgs.push(JSON.parse(String(d))));
+  await new Promise<void>((res) => ws.on("open", () => res()));
+  ws.send(JSON.stringify({ type: "auth", token: pcToken() }));
+  for (let i = 0; i < 60 && !msgs.some((m) => m.type === "state"); i++) await new Promise((r) => setTimeout(r, 25));
+  const st = [...msgs].reverse().find((m) => m.type === "state");
+  assert.equal(st.pairedPhones, 0, "il PC collegato non conta");
+  assert.equal(st.phoneConnected, false);
+  assert.equal(st.qrPrompt, true);
+  // Il QR si può sempre generare dal pulsante, anche con telefoni abbinati
+  const ph = await devices.addPhone("Telefono di prova");
+  assert.equal((await http("POST", "/api/pairing", { token: pcToken() })).status, 200);
+  assert.equal(devices.qrPrompt(), false);
+  await devices.remove(ph.device.id);
+  ws.close();
 });

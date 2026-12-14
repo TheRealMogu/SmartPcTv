@@ -78,6 +78,7 @@ function isDevice(x: unknown): x is Device {
  */
 export class DeviceStore {
   private devices: Device[] = [];
+  /** Solo in memoria: vale finché il server resta acceso. Al riavvio, senza telefoni, il QR ricompare. */
   private qrDismissed = false;
   private lastTouch = new Map<string, number>();
   private pcToken = "";
@@ -100,10 +101,9 @@ export class DeviceStore {
     }
     if (raw !== null) {
       try {
-        const o = JSON.parse(raw) as { devices?: unknown; qrDismissed?: unknown };
+        const o = JSON.parse(raw) as { devices?: unknown };
         if (!o || !Array.isArray(o.devices)) throw new Error("formato");
         this.devices = o.devices.filter(isDevice).slice(0, MAX_DEVICES);
-        this.qrDismissed = o.qrDismissed === true;
       } catch {
         // File rovinato: si tiene da parte e si riparte da zero (nessuno resta autorizzato per sbaglio).
         await rename(this.file, `${this.file}.rovinato`).catch(() => {});
@@ -118,7 +118,7 @@ export class DeviceStore {
   }
 
   private async save(): Promise<void> {
-    await atomicWrite(this.file, JSON.stringify({ version: 1, qrDismissed: this.qrDismissed, devices: this.devices }, null, 2) + "\n", 0o600);
+    await atomicWrite(this.file, JSON.stringify({ version: 1, devices: this.devices }, null, 2) + "\n", 0o600);
   }
 
   /** Il token di "Questo PC": si crea se manca o non corrisponde più all'elenco. */
@@ -201,17 +201,15 @@ export class DeviceStore {
   }
 
   /**
-   * Il QR compare da solo SOLO se nessun telefono è abbinato e l'utente non l'ha già chiuso.
-   * La scelta di chiuderlo vale finché l'elenco dei telefoni non cambia.
+   * Il QR compare da solo all'avvio SOLO se nessun telefono è abbinato ("Questo PC" non è un telefono)
+   * e l'utente non l'ha già chiuso in questa esecuzione. Dal pulsante QR della TV si apre sempre.
    */
   qrPrompt(): boolean {
     return this.phones().length === 0 && !this.qrDismissed;
   }
 
   async dismissQr(): Promise<void> {
-    if (this.qrDismissed) return;
     this.qrDismissed = true;
-    await this.save();
   }
 }
 

@@ -2,8 +2,8 @@ import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { readFileSync, unlinkSync } from "node:fs";
-import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 /**
  * Dove sta il file di blocco. Su Linux è sempre `$XDG_RUNTIME_DIR` oppure `/tmp` (com'era prima del
@@ -110,14 +110,70 @@ async function holderIsRunning(info: LockInfo, me: number, insp: Inspector): Pro
   return true; // "salotto" o "unknown": nel dubbio non si prende il posto
 }
 
+/** Operazioni sul filesystem che servono al lock. Sostituibili nelle prove (per simulare un filesystem senza link()). */
+export interface LockFs {
+  link: (existing: string, created: string) => Promise<void>;
+}
+const realFs: LockFs = { link };
+
+/** link() non supportato da questo filesystem (condivisioni di rete, FAT, alcuni contenitori). */
+const NO_LINK = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS", "EMLINK"]);
+
+/**
+ * Crea `file` solo se non esiste, già completo. Con link() da un file pronto (atomico). Se il filesystem non lo
+ * permette, ripiego: creazione esclusiva (O_EXCL) con scrittura subito dopo; chi legge nel frattempo un file
+ * ancora vuoto aspetta e rilegge invece di scambiarlo per vecchio (vedi `readSettled`).
+ */
+async function createExclusive(fs: LockFs, src: string, file: string, body: string): Promise<"ok" | "exists"> {
+  try {
+    await fs.link(src, file);
+    return "ok";
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? "";
+    if (code === "EEXIST") return "exists";
+    if (!NO_LINK.has(code)) throw e;
+  }
+  try {
+    await writeFile(file, body, { flag: "wx", mode: 0o600 });
+    return "ok";
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return "exists";
+    throw e;
+  }
+}
+
+/** Legge il lock; se è illeggibile ma recentissimo potrebbe essere in scrittura (ripiego O_EXCL): aspetta un poco e rilegge. */
+async function readSettled(file: string): Promise<string | null> {
+  for (let i = 0; ; i++) {
+    const text = await readFile(file, "utf8").catch(() => null);
+    if (text === null || parse(text) || i >= 20) return text;
+    const age = Date.now() - (await stat(file).then((s) => s.mtimeMs).catch(() => 0));
+    if (age > 2000) return text;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** File di servizio rimasti da un avvio morto a metà (nomi inconfondibili, più vecchi di un minuto). */
+async function sweepOrphans(file: string): Promise<void> {
+  const base = basename(file);
+  const re = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.[0-9a-f]{24}\\.(tmp|vecchio)$`);
+  for (const name of await readdir(dirname(file)).catch(() => [] as string[])) {
+    if (!re.test(name)) continue;
+    const full = join(dirname(file), name);
+    const age = Date.now() - (await stat(full).then((s) => s.mtimeMs).catch(() => Date.now()));
+    if (age > 60_000) await unlink(full).catch(() => {});
+  }
+}
+
 /**
  * Istanza unica. Il file nasce già completo: si scrive un file temporaneo con pid e codice
  * e lo si collega al nome del lock con link() (atomico: o c'è già, o è nostro per intero,
- * mai mezzo scritto). Se il lock c'è ma il suo proprietario non esiste più (o il pid è
- * stato riusato da un altro programma) si toglie e si riprova.
+ * mai mezzo scritto). Dove link() non c'è si ripiega su O_EXCL. Se il lock c'è ma il suo proprietario
+ * non esiste più (o il pid è stato riusato da un altro programma) si toglie e si riprova.
  */
-export async function acquireLock(file: string = LOCK_FILE, pid: number = process.pid, insp: Inspector = realInspector): Promise<LockResult> {
+export async function acquireLock(file: string = LOCK_FILE, pid: number = process.pid, insp: Inspector = realInspector, fs: LockFs = realFs): Promise<LockResult> {
   await mkdir(dirname(file), { recursive: true });
+  await sweepOrphans(file);
   const token = randomBytes(12).toString("hex");
   const mine: LockInfo = { pid, token, start: await insp.startTime(pid) };
   const tmp = `${file}.${token}.tmp`;
@@ -140,15 +196,14 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       await writeFile(tmp, body, { flag: "wx" });
+      let made: "ok" | "exists";
       try {
-        await link(tmp, file);
-        return ok;
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        made = await createExclusive(fs, tmp, file, body);
       } finally {
         await unlink(tmp).catch(() => {});
       }
-      const text = await readFile(file, "utf8").catch(() => null);
+      if (made === "ok") return ok;
+      const text = await readSettled(file);
       if (text === null) continue; // sparito nel frattempo: si riprova
       const info = parse(text);
       if (info && (await holderIsRunning(info, pid, insp))) return { ok: false, pid: info.pid };
@@ -166,7 +221,7 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
         continue;
       }
       const stolen = parse(moved);
-      await link(grave, file).catch(() => {});
+      await createExclusive(fs, grave, file, moved).catch(() => {});
       await unlink(grave).catch(() => {});
       if (stolen) return { ok: false, pid: stolen.pid };
     }
@@ -175,4 +230,3 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
   }
   throw new Error(`non riesco a prendere il lock ${file}`);
 }
-

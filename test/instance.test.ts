@@ -110,3 +110,69 @@ test("lock illeggibile o troncato: si ignora; processo non verificabile: nel dub
     await done();
   }
 });
+
+import { utimes } from "node:fs/promises";
+import type { LockFs } from "../src/instance.js";
+
+const noLink = (code: string): LockFs => ({
+  link: async () => { throw Object.assign(new Error("link non supportato"), { code }); },
+});
+
+test("filesystem senza link() (EPERM, ENOTSUP, EXDEV): ripiego O_EXCL, atomico anche con avvii simultanei", async () => {
+  for (const code of ["EPERM", "ENOTSUP", "EXDEV"]) {
+    const { dir, f, done } = await tmp();
+    try {
+      const pids = Array.from({ length: 16 }, (_, i) => 9000 + i);
+      const results = await Promise.all(pids.map((p) => acquireLock(f, p, insp(() => "salotto"), noLink(code))));
+      const winners = results.filter((r) => r.ok);
+      assert.equal(winners.length, 1, code);
+      for (const r of results) if (!r.ok) assert.ok(pids.includes(r.pid));
+      const w = winners[0]!;
+      if (w.ok) { await w.release(); }
+      await assert.rejects(readFile(f, "utf8"));
+      assert.deepEqual(await readdir(dir), [], "nessun file di servizio rimasto");
+    } finally {
+      await done();
+    }
+  }
+});
+
+test("ripiego O_EXCL: un lock ancora vuoto (in scrittura) non si scambia per vecchio", async () => {
+  const { f, done } = await tmp();
+  try {
+    await writeFile(f, ""); // appena creato dall'altro avvio, non ancora scritto
+    setTimeout(() => void writeFile(f, JSON.stringify({ pid: 4321, token: "x", start: null })), 120);
+    const r = await acquireLock(f, 1, insp(() => "salotto"), noLink("EPERM"));
+    assert.deepEqual(r.ok, false);
+    assert.equal(!r.ok && r.pid, 4321);
+  } finally {
+    await done();
+  }
+});
+
+test("un errore di link() diverso da quelli attesi non si maschera", async () => {
+  const { f, done } = await tmp();
+  try {
+    await assert.rejects(acquireLock(f, 1, insp(() => "salotto"), noLink("EIO")), /link non supportato/);
+  } finally {
+    await done();
+  }
+});
+
+test("file .tmp e .vecchio orfani si puliscono; quelli recenti e i file altrui no", async () => {
+  const { dir, f, done } = await tmp();
+  try {
+    const old = `${f}.${"a".repeat(24)}.tmp`, oldGrave = `${f}.${"b".repeat(24)}.vecchio`;
+    const fresh = `${f}.${"c".repeat(24)}.tmp`, other = join(dir, "altro.tmp"), lookalike = `${f}.zzz.tmp`;
+    for (const x of [old, oldGrave, fresh, other, lookalike]) await writeFile(x, "x");
+    const past = new Date(Date.now() - 120_000);
+    await utimes(old, past, past);
+    await utimes(oldGrave, past, past);
+    const r = await acquireLock(f, 5, insp(() => "salotto"));
+    assert.ok(r.ok);
+    const left = (await readdir(dir)).sort();
+    assert.deepEqual(left, ["altro.tmp", "salotto.lock", `salotto.lock.${"c".repeat(24)}.tmp`, "salotto.lock.zzz.tmp"].sort());
+  } finally {
+    await done();
+  }
+});

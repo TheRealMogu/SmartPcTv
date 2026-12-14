@@ -179,9 +179,16 @@ export interface PageState {
 }
 
 /**
- * Legge la scheda circa una volta al secondo finché c'è almeno un telefono collegato e avvisa solo
+ * Legge la scheda ogni ~300 ms finché c'è almeno un telefono collegato e avvisa solo
  * quando qualcosa cambia (contesto, o posizione/stato del video).
  */
+/**
+ * Ogni quanto si legge la scheda mentre c'è un telefono collegato. L'isteresi chiede 700 ms di
+ * stato stabile: con letture al secondo il cambio arrivava dopo 1-2 secondi; a 300 ms arriva
+ * dopo circa 900 ms (letture a 0, 300, 600, 900).
+ */
+export const WATCH_EVERY_MS = 300;
+
 export class PageWatcher {
   private timer: NodeJS.Timeout | null = null;
   private hyst = new Hysteresis<Ctx>("pagina");
@@ -196,17 +203,30 @@ export class PageWatcher {
     private readonly onChange: (s: PageState) => void,
     private readonly read: () => Promise<Probe | null> = readProbe,
     private readonly now: () => number = Date.now,
-    private readonly everyMs = 1000,
+    private readonly everyMs = WATCH_EVERY_MS,
   ) {}
+
+  /** Durata dell'ultima lettura: se Chrome è lento si rallenta, così la sonda non lo affanna. */
+  private lastMs = 0;
+
+  private gen = 0;
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.tick(), this.everyMs);
-    void this.tick();
+    const mine = ++this.gen;
+    const loop = async () => {
+      const t0 = this.now();
+      await this.tick();
+      this.lastMs = this.now() - t0;
+      // Dopo stop() (o stop() e start()) questo giro non si riprogramma: resta un solo ciclo.
+      if (this.gen === mine && this.timer) this.timer = setTimeout(() => void loop(), Math.max(this.everyMs, this.lastMs * 2));
+    };
+    this.timer = setTimeout(() => void loop(), 0);
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.gen++;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 

@@ -129,3 +129,39 @@ test("PageWatcher: i controlli che non rispondono si ricordano per sito e si com
   await w2.tick();
   assert.deepEqual(states.at(-1), []);
 });
+
+test("PageWatcher: con un telefono si legge ogni ~300 ms e il cambio arriva entro ~1 s, non 2", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const t0 = Date.now();
+  let current: Probe = probe();
+  let reads = 0;
+  const seen: Array<{ at: number; ctx: string }> = [];
+  const w = new PageWatcher(
+    (s) => seen.push({ at: Date.now() - t0, ctx: s.ctx }),
+    async () => (reads++, current),
+    () => Date.now(),
+  );
+  w.start();
+  const advance = async (ms: number) => { for (let i = 0; i < ms; i += 50) { t.mock.timers.tick(50); await new Promise((r) => setImmediate(r)); } };
+  await advance(1000);
+  assert.ok(reads >= 3 && reads <= 5, `circa 1 lettura ogni 300 ms (${reads})`);
+  assert.deepEqual(seen.map((x) => x.ctx), ["pagina"]);
+  const changeAt = Date.now() - t0;
+  current = probe({ cards: 20 });
+  await advance(2000);
+  const sw = seen.find((x) => x.ctx === "catalogo");
+  assert.ok(sw, "il cambio arriva");
+  const delay = sw!.at - changeAt;
+  assert.ok(delay >= HYSTERESIS_MS && delay <= 1000 + 300, `ritardo ${delay} ms: tra 700 ms e circa 1 s`);
+  // Senza telefoni (stop) non si legge più.
+  w.stop();
+  const before = reads;
+  await advance(2000);
+  assert.equal(reads, before);
+  // stop e start ravvicinati non raddoppiano il ciclo
+  w.start(); w.stop(); w.start();
+  const b2 = reads;
+  await advance(1000);
+  assert.ok(reads - b2 <= 5, `un solo ciclo (${reads - b2})`);
+  w.stop();
+});

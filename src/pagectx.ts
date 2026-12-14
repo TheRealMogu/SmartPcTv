@@ -238,6 +238,11 @@ export class PageWatcher {
     this.last = ""; // forza l'invio
   }
 
+  /** Lettura immediata dopo un comando, ma solo se il controllo è attivo (c'è almeno un telefono collegato). */
+  refresh(): Promise<void> {
+    return this.timer ? this.tick() : Promise.resolve();
+  }
+
   /** Lettura immediata (dopo un comando): niente attesa del prossimo secondo. */
   async tick(): Promise<void> {
     if (this.busy) return;

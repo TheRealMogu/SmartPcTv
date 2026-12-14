@@ -165,3 +165,21 @@ test("PageWatcher: con un telefono si legge ogni ~300 ms e il cambio arriva entr
   assert.ok(reads - b2 <= 5, `un solo ciclo (${reads - b2})`);
   w.stop();
 });
+
+test("PageWatcher: la lettura immediata dopo un comando non parte senza telefoni (controllo fermo)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let reads = 0;
+  const w = new PageWatcher(() => {}, async () => (reads++, probe()), () => Date.now());
+  await w.refresh();
+  assert.equal(reads, 0, "mai avviato: nessuna lettura");
+  w.start();
+  t.mock.timers.tick(0);
+  await new Promise((r) => setImmediate(r));
+  const after = reads;
+  await w.refresh();
+  assert.equal(reads, after + 1, "con un telefono la lettura immediata c'è");
+  w.stop();
+  const stopped = reads;
+  await w.refresh();
+  assert.equal(reads, stopped, "ultimo telefono scollegato: niente più letture");
+});

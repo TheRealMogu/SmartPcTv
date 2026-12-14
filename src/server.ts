@@ -485,7 +485,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
             onMedia: (r) => r.blocked && watcher.markBlocked(r.blocked),
           });
           // Dopo un comando che può cambiare la pagina si rilegge subito, senza aspettare il prossimo secondo.
-          if (cmd.type === "media" || cmd.type === "nav" || cmd.type === "key" || cmd.type === "text") void watcher.tick();
+          if (cmd.type === "media" || cmd.type === "nav" || cmd.type === "key" || cmd.type === "text") void watcher.refresh();
           if (!isSilent(cmd)) reply({ type: "result", cmd: cmd.type, ok: true, ...extra });
         } catch (e) {
           console.error(`[cmd] ${cmd.type}: ${(e as Error).message}`);

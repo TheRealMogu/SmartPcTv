@@ -454,6 +454,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     for (const b of conn.pressed?.keys() ?? []) armButton(conn, b);
   }
   const buttonHeldByOther = (conn: Conn, b: Button): boolean => [...(held.get(b) ?? [])].some((c) => c !== conn);
+  /** Il pulsante è premuto da qualcuno (anche da questa stessa connessione): un clic lo interromperebbe. */
+  const buttonHeld = (b: Button): boolean => (held.get(b)?.size ?? 0) > 0;
 
   async function handle(conn: Conn, msg: Record<string, unknown>): Promise<void> {
     const reply = (m: Outgoing) => send(conn.ws, m);
@@ -475,8 +477,8 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
             reply({ type: "result", cmd: cmd.type, ok: true });
             return;
           }
-          if ((cmd.type === "click" || cmd.type === "dblclick") && buttonHeldByOther(conn, "button" in cmd ? cmd.button : "left")) {
-            reply({ type: "result", cmd: cmd.type, ok: true }); // il pulsante è in uso da un altro telefono
+          if ((cmd.type === "click" || cmd.type === "dblclick") && buttonHeld("button" in cmd ? cmd.button : "left")) {
+            reply({ type: "result", cmd: cmd.type, ok: true }); // il pulsante è già premuto (da questo o da un altro telefono): un clic interferirebbe con il trascinamento
             return;
           }
           if (cmd.type === "move" || cmd.type === "scroll") renewButtons(conn);

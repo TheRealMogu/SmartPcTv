@@ -26,7 +26,7 @@ usePlatform({
     move() {}, scroll() {}, close() {},
     down: (b = "left") => void calls.push(`down:${b}`),
     up: (b = "left") => void calls.push(`up:${b}`),
-    click: async () => {}, doubleClick: async () => {},
+    click: async (b = "left") => void calls.push(`click:${b}`), doubleClick: async () => void calls.push("dblclick"),
   }),
 });
 
@@ -162,5 +162,22 @@ test("timeout rinnovabile: un trascinamento attivo non si interrompe, ma il limi
   const at = Date.now() - t0;
   assert.ok(calls.includes("up:left"), "rilasciato dal limite assoluto");
   assert.ok(at >= 550 && at < 1100, `rilascio a ${at} ms`);
+  a.ws.close();
+});
+
+test("un clic o doppio clic della stessa connessione mentre tiene premuto il pulsante è ignorato", async () => {
+  calls.length = 0;
+  const a = await phone();
+  send(a.ws, { type: "down", button: "left" });
+  await until(() => calls.includes("down:left"));
+  send(a.ws, { type: "click", button: "left" });
+  send(a.ws, { type: "dblclick" });
+  send(a.ws, { type: "click", button: "right" }); // l'altro pulsante è libero: passa
+  await until(() => calls.includes("click:right"));
+  assert.deepEqual(calls, ["down:left", "click:right"]);
+  send(a.ws, { type: "up", button: "left" });
+  await until(() => calls.includes("up:left"));
+  send(a.ws, { type: "click", button: "left" }); // rilasciato: il clic torna a funzionare
+  await until(() => calls.includes("click:left"));
   a.ws.close();
 });

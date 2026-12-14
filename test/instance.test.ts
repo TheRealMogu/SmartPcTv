@@ -199,7 +199,7 @@ test("lock vuoto e recente = occupato (non si ruba); vuoto e vecchio = rovinato,
   }
 });
 
-test("ripristino del lock spostato fallito: il file .vecchio non si cancella", async () => {
+test("ripristino del lock spostato fallito (errore): il file non si cancella, resta conservato", async () => {
   const { dir, f, done } = await tmp();
   const orig = console.error;
   console.error = () => {};
@@ -219,9 +219,43 @@ test("ripristino del lock spostato fallito: il file .vecchio non si cancella", a
     };
     const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")), fs);
     assert.equal(r.ok, false);
-    const left = (await readdir(dir)).filter((n) => n.endsWith(".vecchio"));
-    assert.equal(left.length, 1, "il file .vecchio resta");
+    const left = (await readdir(dir)).filter((n) => n.endsWith(".conservato"));
+    assert.equal(left.length, 1, "il lock spostato resta, conservato");
     assert.equal(JSON.parse(await readFile(join(dir, left[0]!), "utf8")).pid, 777);
+  } finally {
+    console.error = orig;
+    await done();
+  }
+});
+
+test("ripristino con EEXIST normale (un altro avvio ha già rimesso un lock): il file spostato si conserva e la pulizia non lo toglie", async () => {
+  const { dir, f, done } = await tmp();
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
+    let swapped = false;
+    const fs: LockFs = {
+      link: async (src: string, dest: string) => {
+        if (src.endsWith(".vecchio")) await writeFile(dest, JSON.stringify({ pid: 888, token: "terzo", start: null })); // il terzo avvio arriva prima
+        throw Object.assign(new Error("esiste"), { code: "EEXIST" });
+      },
+      rename: async (from: string, to: string) => {
+        if (!swapped) { swapped = true; await writeFile(from, JSON.stringify({ pid: 777, token: "nuovo", start: null })); }
+        await realRename(from, to);
+      },
+    };
+    const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")), fs);
+    assert.equal(r.ok, false);
+    assert.equal((await readdir(dir)).filter((n) => n.endsWith(".vecchio")).length, 0);
+    const kept = (await readdir(dir)).filter((n) => n.endsWith(".conservato"));
+    assert.equal(kept.length, 1, "\"exists\" non è un ripristino riuscito: non si cancella");
+    assert.equal(JSON.parse(await readFile(join(dir, kept[0]!), "utf8")).pid, 777);
+    // Anche vecchio di minuti, la pulizia degli orfani non lo tocca.
+    const past = new Date(Date.now() - 600_000);
+    await utimes(join(dir, kept[0]!), past, past);
+    await acquireLock(f, 2, insp(() => "salotto"));
+    assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith(".conservato")), kept);
   } finally {
     console.error = orig;
     await done();

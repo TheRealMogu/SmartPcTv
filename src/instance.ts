@@ -162,7 +162,10 @@ async function readSettled(file: string): Promise<{ text: string | null; busy: b
   }
 }
 
-/** File di servizio rimasti da un avvio morto a metà (nomi inconfondibili, più vecchi di un minuto). */
+/**
+ * File di servizio rimasti da un avvio morto a metà (nomi inconfondibili, più vecchi di un minuto).
+ * I `.conservato` (lock altrui che non si è riusciti a rimettere a posto) non si toccano mai.
+ */
 async function sweepOrphans(file: string): Promise<void> {
   const base = basename(file);
   const re = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.[0-9a-f]{24}\\.(tmp|vecchio)$`);
@@ -231,11 +234,16 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
         continue;
       }
       const stolen = parse(moved);
-      // Si rimette il lock che avevamo spostato per errore. Se il ripristino fallisce il file .vecchio NON si
-      // cancella: è l'unica copia di un lock che non era nostro da togliere.
-      const restored = await createExclusive(fs, grave, file, moved).then(() => true, () => false);
-      if (restored) await unlink(grave).catch(() => {});
-      else console.error(`[istanza] ripristino del lock non riuscito: lo lascio in ${grave}`);
+      // Si rimette il lock che avevamo spostato per errore. Il file spostato si cancella SOLO se il ripristino
+      // è riuscito ("ok"). Se il nome è già occupato ("exists") o c'è un errore, è l'unica copia di un lock che
+      // non era nostro da togliere: si conserva con un nome che la pulizia degli orfani non tocca.
+      const restored = await createExclusive(fs, grave, file, moved).catch(() => "error" as const);
+      if (restored === "ok") await unlink(grave).catch(() => {});
+      else {
+        const kept = `${file}.${token}.conservato`;
+        const where = await rename(grave, kept).then(() => kept, () => grave);
+        console.error(`[istanza] ripristino del lock non riuscito (${restored}): lo conservo in ${where}`);
+      }
       return { ok: false, pid: stolen?.pid ?? 0 };
     }
   } finally {

@@ -14,8 +14,10 @@ export const store = {
 export const bus = new EventTarget();
 const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
 export const on = (name, fn) => {
-  bus.addEventListener(name, (e) => fn(e.detail));
-  return () => bus.removeEventListener(name, fn);
+  // Si toglie lo stesso oggetto che si è aggiunto (il wrapper), non `fn`: altrimenti l'ascoltatore resta per sempre.
+  const wrapper = (e) => fn(e.detail);
+  bus.addEventListener(name, wrapper);
+  return () => bus.removeEventListener(name, wrapper);
 };
 
 /**
@@ -180,21 +182,21 @@ export function send(msg) {
 /** Comando con risposta (volume, testo…): risolve col messaggio "result". */
 export function sendWait(msg, cmd = msg.type) {
   return new Promise((resolve) => {
-    const off = on("result", (r) => {
-      if (r.cmd !== cmd) return;
+    let t = 0;
+    let done = false;
+    // Una sola uscita: toglie l'ascoltatore e il timer, in qualunque modo finisca.
+    const finish = (r) => {
+      if (done) return;
+      done = true;
       off();
       clearTimeout(t);
       resolve(r);
+    };
+    const off = on("result", (r) => {
+      if (r.cmd === cmd) finish(r);
     });
-    const t = setTimeout(() => {
-      off();
-      resolve({ ok: false });
-    }, 5000);
-    if (!send(msg)) {
-      off();
-      clearTimeout(t);
-      resolve({ ok: false });
-    }
+    t = setTimeout(() => finish({ ok: false }), 5000);
+    if (!send(msg)) finish({ ok: false });
   });
 }
 

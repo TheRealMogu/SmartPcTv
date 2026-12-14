@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
-import { atomicWrite } from "./fsutil.js";
+import { atomicWrite, keepCopy, type QuarantineOps } from "./fsutil.js";
 
 export type DeviceKind = "phone" | "pc";
 
@@ -86,7 +86,11 @@ export class DeviceStore {
   constructor(
     private readonly file: string = join(CONFIG_DIR, "devices.json"),
     private readonly pcTokenFile: string = join(CONFIG_DIR, "local.token"),
+    private readonly qops?: QuarantineOps,
   ) {}
+
+  /** Vero se devices.json era rovinato e la copia non è riuscita: non lo si riscrive. */
+  unsaved = false;
 
   /**
    * Legge il file. `legacyCode`: il vecchio codice unico (auth.json) di una versione precedente; se
@@ -105,9 +109,10 @@ export class DeviceStore {
         if (!o || !Array.isArray(o.devices)) throw new Error("formato");
         this.devices = o.devices.filter(isDevice).slice(0, MAX_DEVICES);
       } catch {
-        // File rovinato: si tiene da parte e si riparte da zero (nessuno resta autorizzato per sbaglio).
-        await rename(this.file, `${this.file}.rovinato`).catch(() => {});
-        console.error("[devices] devices.json non valido: messo da parte, nessun telefono abbinato");
+        // File rovinato: se ne tiene una copia e si riparte da zero (nessuno resta autorizzato per sbaglio).
+        // Se la copia non riesce l'originale non si sostituisce: l'elenco vuoto vale solo in memoria.
+        if ((await keepCopy(this.file, "devices", this.qops)) === null) this.unsaved = true;
+        console.error("[devices] devices.json non valido: nessun telefono abbinato");
         this.devices = [];
       }
     } else if (legacy?.wasPaired && legacy.code) {
@@ -118,6 +123,10 @@ export class DeviceStore {
   }
 
   private async save(): Promise<void> {
+    if (this.unsaved) {
+      console.error("[devices] devices.json non riscritto: era rovinato e la copia non è riuscita");
+      return;
+    }
     await atomicWrite(this.file, JSON.stringify({ version: 1, devices: this.devices }, null, 2) + "\n", 0o600);
   }
 

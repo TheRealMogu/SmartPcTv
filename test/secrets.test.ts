@@ -10,7 +10,7 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "
 const text = tracked.filter((f) => !/\.(png|jpg|ico|woff2?)$/.test(f) && f !== "package-lock.json");
 
 test("repository: nessun file privato tracciato (token, dispositivi, impostazioni, profilo, foto)", () => {
-  const bad = tracked.filter((f) => /(^|\/)(local\.token|auth\.json|devices\.json|settings\.json|sites\.json|background\.jpg|\.env[^/]*|.*\.pem|.*\.key|.*\.rovinato)$|chrome-profile\//.test(f));
+  const bad = tracked.filter((f) => /(^|\/)(local\.token|auth\.json|devices\.json|settings\.json|sites\.json|background\.jpg|\.env[^/]*|.*\.pem|.*\.key|.*\.rovinato(-.*)?)$|chrome-profile\//.test(f));
   assert.deepEqual(bad, []);
 });
 

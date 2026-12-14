@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { onlyCopy } from "./helpers.js";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,5 +45,5 @@ test("store: un file con formato errato non ferma l'avvio: copia .rovinato e sit
   } finally {
     console.error = orig;
   }
-  assert.equal(await fs.readFile(`${file}.rovinato`, "utf8"), '{"a":1}');
+  assert.equal(await onlyCopy(file), '{"a":1}');
 });

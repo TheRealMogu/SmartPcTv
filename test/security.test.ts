@@ -1,5 +1,6 @@
 // Prove di sicurezza che non hanno bisogno del server: indirizzi, SSRF, file, overlay.
 import { test } from "node:test";
+import { copies, onlyCopy } from "./helpers.js";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -200,7 +201,7 @@ test("sites.json: voci con indirizzi non validi scartate in lettura, copia di si
     assert.equal(a.lastGoodUrl, undefined);
     assert.ok(logs.some((l) => l.includes("voci non valide")));
     assert.ok(!logs.join("\n").includes("Cattivo"), "i nomi dei siti non finiscono nel log");
-    assert.ok((await stat(`${file}.rovinato`)).isFile());
+    assert.ok((await onlyCopy(file)).length > 0);
     await s.add({ name: "Nuovo", url: "https://nuovo.example.it" });
     assert.equal((await stat(file)).mode & 0o777, 0o600);
   } finally {
@@ -249,7 +250,7 @@ test("file JSON troncati: settings.json e sites.json non fermano l'avvio, copia 
     const s = new SettingsStore(sf);
     await s.load();
     assert.equal(s.get().sensitivity, 5, "valori predefiniti");
-    assert.equal(await readFile(`${sf}.rovinato`, "utf8"), '{"sensitivity": 8, "backgro');
+    assert.equal(await onlyCopy(sf), '{"sensitivity": 8, "backgro');
     await s.update({ sensitivity: 7 });
     assert.equal(JSON.parse(await readFile(sf, "utf8")).sensitivity, 7, "dopo il primo salvataggio il file è sano");
 
@@ -258,7 +259,7 @@ test("file JSON troncati: settings.json e sites.json non fermano l'avvio, copia 
     const st = new SiteStore(f);
     await st.load();
     assert.ok(st.list().length > 0, "siti iniziali");
-    assert.equal(await readFile(`${f}.rovinato`, "utf8"), '[{"id":"a","name":"A","url":"https://a.');
+    assert.equal(await onlyCopy(f), '[{"id":"a","name":"A","url":"https://a.');
     assert.ok(Array.isArray(JSON.parse(await readFile(f, "utf8"))), "il file riscritto è valido");
 
     // Un JSON valido ma di forma sbagliata (non un elenco) segue la stessa strada.
@@ -266,7 +267,8 @@ test("file JSON troncati: settings.json e sites.json non fermano l'avvio, copia 
     const st2 = new SiteStore(f);
     await st2.load();
     assert.ok(st2.list().length > 0);
-    assert.equal(await readFile(`${f}.rovinato`, "utf8"), '{"siti": []}');
+    assert.equal((await copies(f)).length, 2, "una nuova copia, la precedente intatta");
+    assert.equal(await readFile((await copies(f))[1]!, "utf8"), '{"siti": []}');
     assert.ok(logs.some((l) => l.includes("rovinato")));
   } finally {
     console.error = orig;
@@ -381,4 +383,64 @@ test("dipendenze: versioni esatte, Node 22 richiesto, package-lock presente e co
   }
   assert.equal(pkg.engines.node, ">=22");
   assert.match(await readFile(new URL("../.npmrc", import.meta.url), "utf8"), /save-exact=true/);
+});
+
+test("quarantena: nomi con data e ora, una copia precedente non si sovrascrive mai", async () => {
+  const { quarantine } = await import("../src/fsutil.js");
+  const dir = await mkdtemp(join(tmpdir(), "salotto-q-"));
+  try {
+    const f = join(dir, "sites.json");
+    await writeFile(f, "uno");
+    const ops = { copyFile: (await import("node:fs/promises")).copyFile, now: () => new Date("2026-03-04T05:06:07Z") };
+    const a = await quarantine(f, ops);
+    assert.match(a, /sites\.json\.rovinato-20260304-050607$/);
+    await writeFile(f, "due"); // stesso secondo, stesso nome: non si sovrascrive
+    const b = await quarantine(f, ops);
+    assert.match(b, /rovinato-20260304-050607-2$/);
+    assert.equal(await readFile(a, "utf8"), "uno");
+    assert.equal(await readFile(b, "utf8"), "due");
+    // anche una copia già presente con il vecchio nome fisso non viene toccata
+    await writeFile(`${f}.rovinato`, "antica");
+    await quarantine(f, ops);
+    assert.equal(await readFile(`${f}.rovinato`, "utf8"), "antica");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("quarantena fallita: l'originale NON viene sostituito dai valori predefiniti, e si segnala", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "salotto-q-"));
+  const orig = console.error;
+  const logs: string[] = [];
+  console.error = (m: string) => void logs.push(String(m));
+  try {
+    const failing = { copyFile: async () => { throw Object.assign(new Error("disco pieno"), { code: "ENOSPC" }); }, now: () => new Date() };
+    const sf = join(dir, "sites.json");
+    await writeFile(sf, '[{"id":"a"');
+    const st = new SiteStore(sf, failing);
+    await st.load();
+    assert.ok(st.list().length > 0, "in memoria si lavora con i valori iniziali");
+    await st.add({ name: "Nuovo", url: "https://nuovo.example.it" });
+    assert.equal(await readFile(sf, "utf8"), '[{"id":"a"', "il file originale è intatto");
+
+    const setf = join(dir, "settings.json");
+    await writeFile(setf, '{"sensitivity": 9, "bac');
+    const se = new SettingsStore(setf, failing);
+    await se.load();
+    await se.update({ sensitivity: 3 });
+    assert.equal(se.get().sensitivity, 3);
+    assert.equal(await readFile(setf, "utf8"), '{"sensitivity": 9, "bac', "intatto");
+
+    const df = join(dir, "devices.json");
+    await writeFile(df, "{rotto");
+    const { DeviceStore } = await import("../src/devices.js");
+    const dv = new DeviceStore(df, join(dir, "local.token"), failing);
+    await dv.load();
+    assert.equal(dv.phones().length, 0);
+    assert.equal(await readFile(df, "utf8"), "{rotto", "intatto");
+    assert.ok(logs.some((l) => l.includes("COPIA NON RIUSCITA")));
+  } finally {
+    console.error = orig;
+    await rm(dir, { recursive: true, force: true });
+  }
 });

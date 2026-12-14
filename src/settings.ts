@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
-import { atomicWrite, readJsonFile } from "./fsutil.js";
+import { atomicWrite, readJsonFile, type QuarantineOps } from "./fsutil.js";
 
 // ---------------------------------------------------------------- impostazioni
 
@@ -70,7 +70,9 @@ export function normalizeBackground(raw: unknown, base: Background = DEFAULT_SET
 
 export class SettingsStore {
   private data: Settings = structuredClone(DEFAULT_SETTINGS);
-  constructor(private readonly file: string = join(CONFIG_DIR, "settings.json")) {}
+  /** Vero se il file era rovinato e la copia non è riuscita: non lo si riscrive. */
+  unsaved = false;
+  constructor(private readonly file: string = join(CONFIG_DIR, "settings.json"), private readonly qops?: QuarantineOps) {}
 
   private legacyPaired_ = false;
 
@@ -80,8 +82,9 @@ export class SettingsStore {
   }
 
   async load(): Promise<void> {
-    const r = await readJsonFile(this.file, "settings");
-    if (r.state !== "ok") return; // assente o rovinato (copia .rovinato già fatta): valori predefiniti
+    const r = await readJsonFile(this.file, "settings", this.qops);
+    if (r.state === "corrupt" && r.kept === null) this.unsaved = true;
+    if (r.state !== "ok") return; // assente o rovinato (copia già fatta): valori predefiniti
     const raw = r.value as Record<string, unknown> | null;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     this.legacyPaired_ = raw.paired === true;
@@ -102,6 +105,10 @@ export class SettingsStore {
     if (patch.background !== undefined) next.background = normalizeBackground(patch.background, next.background);
     if (patch.quickKeys !== undefined) next.quickKeys = normalizeQuickKeys(patch.quickKeys, next.quickKeys);
     this.data = next;
+    if (this.unsaved) {
+      console.error("[settings] settings.json non riscritto: era rovinato e la copia non è riuscita");
+      return this.get();
+    }
     await atomicWrite(this.file, JSON.stringify(next, null, 2) + "\n", 0o600);
     return this.get();
   }

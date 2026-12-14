@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { copyFile } from "node:fs/promises";
 import { SITES_FILE } from "./config.js";
-import { atomicWrite, readJsonFile } from "./fsutil.js";
+import { atomicWrite, keepCopy, readJsonFile, type QuarantineOps } from "./fsutil.js";
 import { normalizeZoom } from "./zoomlevels.js";
 
 export interface Site {
@@ -191,17 +190,20 @@ export function sanitizeSite(x: unknown): Site | null {
 export class SiteStore {
   private sites: Site[] = [];
 
-  constructor(private readonly file: string = SITES_FILE) {}
+  /** Vero se il file era rovinato e la copia non è riuscita: non lo si riscrive (resta com'è sul disco). */
+  unsaved = false;
+
+  constructor(private readonly file: string = SITES_FILE, private readonly qops?: QuarantineOps) {}
 
   /** Legge il file; se manca lo crea con i siti di prova. */
   async load(): Promise<void> {
-    const r = await readJsonFile(this.file, "sites");
+    const r = await readJsonFile(this.file, "sites", this.qops);
     const parsed: unknown = r.state === "ok" ? r.value : null;
     if (r.state === "missing" || r.state === "corrupt" || !Array.isArray(parsed)) {
       if (r.state === "ok") {
-        console.error("[sites] formato non valido (atteso un elenco): si riparte dai siti iniziali (copia in sites.json.rovinato)");
-        await copyFile(this.file, `${this.file}.rovinato`).catch(() => {});
-      }
+        console.error("[sites] formato non valido (atteso un elenco)");
+        if ((await keepCopy(this.file, "sites", this.qops)) === null) this.unsaved = true;
+      } else if (r.state === "corrupt" && r.kept === null) this.unsaved = true;
       this.sites = SEED.map((s, i) => ({ id: randomUUID(), iconPath: null, order: i, ...s }));
       await this.save();
       return;
@@ -211,12 +213,16 @@ export class SiteStore {
     this.sites = good.filter((x) => !seen.has(x.id) && !!seen.add(x.id));
     if (this.sites.length !== parsed.length) {
       // Voci non valide (file modificato a mano o rovinato): si tiene una copia e si va avanti con le altre.
-      console.error(`[sites] ${parsed.length - this.sites.length} voci non valide ignorate (copia in sites.json.rovinato)`);
-      await copyFile(this.file, `${this.file}.rovinato`).catch(() => {});
+      console.error(`[sites] ${parsed.length - this.sites.length} voci non valide ignorate`);
+      if ((await keepCopy(this.file, "sites", this.qops)) === null) this.unsaved = true;
     }
   }
 
   async save(): Promise<void> {
+    if (this.unsaved) {
+      console.error("[sites] sites.json non riscritto: era rovinato e la copia non è riuscita");
+      return;
+    }
     await atomicWrite(this.file, JSON.stringify(this.sites, null, 2) + "\n", 0o600);
   }
 

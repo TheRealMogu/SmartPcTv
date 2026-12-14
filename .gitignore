@@ -13,7 +13,7 @@ local.token
 auth.json
 settings.json
 sites.json
-sites.json.rovinato
+*.rovinato*
 background.jpg
 tlds.txt
 *.token

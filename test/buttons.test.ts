@@ -101,3 +101,12 @@ test("timeout di sicurezza: un pulsante dimenticato si rilascia da solo", async 
   await until(() => calls.includes("up:left"));
   ws.close();
 });
+
+test("errore di Chrome: arriva nello stato mandato ai client", async () => {
+  const { ws } = await phone();
+  const got = new Promise<any>((res) => ws.on("message", (raw) => { const m = JSON.parse(raw.toString()); if (m.type === "state" && m.chromeError) res(m); }));
+  running.ctx.setChromeError("Chrome non verificato: prova");
+  assert.equal((await got).chromeError, "Chrome non verificato: prova");
+  running.ctx.setChromeError(null);
+  ws.close();
+});

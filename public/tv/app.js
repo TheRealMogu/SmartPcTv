@@ -154,6 +154,8 @@ async function connect() {
         openPairing();
       }
       if (!msg.qrPrompt) autoOpened = false;
+      if (msg.chromeError && msg.chromeError !== lastChromeError) toast(msg.chromeError, 20000);
+      lastChromeError = msg.chromeError || null;
       if (!previewing) applyBackground(msg.background);
     } else if (msg.type === "paired") {
       lastQrPrompt = false; // abbinato: non c'è nulla da "ricordare"
@@ -188,6 +190,7 @@ connect();
 // --- Finestre: collegamento telefono, alimentazione, conferme ---
 const modal = $("modal");
 let modalKind = null;
+let lastChromeError = null;
 let autoOpened = false;
 
 const el = (tag, cls, text) => {

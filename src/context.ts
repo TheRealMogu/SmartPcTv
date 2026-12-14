@@ -35,6 +35,8 @@ export interface Context {
   currentSite: () => Site | undefined;
   /** Dimentica l'indirizzo in cache di un sito. */
   forget: (id: string) => void;
+  /** Errore di Chrome da mostrare sulla TV (null = nessuno). */
+  setChromeError: (message: string | null) => void;
   /** Esce dall'applicazione: ferma server e Chrome dedicato. */
   quit: () => Promise<void>;
 }

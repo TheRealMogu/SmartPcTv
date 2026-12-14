@@ -99,6 +99,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   };
   const limiter = seed.limiter ?? new FailureLimiter();
   const conns = new Set<Conn>();
+  let chromeError: string | null = null;
 
   // --- indirizzi ammessi (Host / Origin), calcolati a ogni richiesta: l'IP di rete può cambiare
   const hosts = () => {
@@ -143,7 +144,12 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         background: s.background,
         address: l ? `${l.ip}:${port}` : null,
         sleepTimer: sleepTimer.view(),
+        chromeError,
       });
+    },
+    setChromeError: (message) => {
+      chromeError = message;
+      ctx.pushState();
     },
     kickDevice: (id) => {
       for (const c of conns) if (c.deviceId === id) {

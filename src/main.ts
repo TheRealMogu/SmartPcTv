@@ -8,7 +8,7 @@ import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
 import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
-import { ensureChrome, goBack, goHome, quitChrome, watchChrome } from "./chrome.js";
+import { ensureChrome, goBack, goHome, lastChromeError, quitChrome, watchChrome } from "./chrome.js";
 import { startOverlay } from "./overlay.js";
 
 // Istanza unica: un secondo avvio non apre nulla, porta in primo piano quella che c'è.
@@ -60,13 +60,21 @@ running = await buildServer({ store, settings, devices, pairings, tlds, port: PO
 console.log(`[server] http://127.0.0.1:${PORT}/tv`);
 
 if (LAUNCH_CHROME) {
-  await ensureChrome();
-  stopWatch = watchChrome();
-  // Overlay Home/Indietro nelle pagine dei siti (si ricollega da solo se Chrome si riapre).
-  stopOverlay = startOverlay((action) => {
-    if (action === "home") running.ctx.leaveSite();
-    (action === "home" ? goHome() : goBack()).catch((e: Error) => console.error(`[overlay] ${action}: ${e.message}`));
-  });
+  if (await ensureChrome()) {
+    stopWatch = watchChrome();
+    // Overlay Home/Indietro nelle pagine dei siti (si ricollega da solo se Chrome si riapre).
+    stopOverlay = startOverlay((action) => {
+      if (action === "home") running.ctx.leaveSite();
+      (action === "home" ? goHome() : goBack()).catch((e: Error) => console.error(`[overlay] ${action}: ${e.message}`));
+    });
+  } else {
+    // Identità non verificata (o Chrome non partito): niente overlay, niente controllo di Chrome, nessun comando.
+    // Il server resta su per mostrare l'errore; per riprovare si chiude l'altro Chrome e si riavvia Salotto.
+    const why = lastChromeError ?? "Chrome non disponibile";
+    const msg = `Chrome non verificato: ${why}. Salotto non comanda nulla finché non è risolto.`;
+    console.error(`[chrome] ${msg}`);
+    running.ctx.setChromeError(msg);
+  }
 }
 
 process.on("SIGINT", () => void quit());

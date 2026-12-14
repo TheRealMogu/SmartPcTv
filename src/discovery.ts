@@ -12,6 +12,9 @@ export interface DiscoveryDeps {
   page(host: string): Promise<boolean>;
 }
 
+/** Indirizzi provati al massimo per ogni nome: basta a coprire un round robin senza trasformare un nome in una raffica. */
+export const MAX_IPS_PER_HOST = 4;
+
 export interface DiscoveryOpts {
   base: string;
   tlds: string[];
@@ -65,7 +68,13 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
         try {
           const ips = await dnsSem.run(async () => (stopped() ? [] : await deps.dns(host)));
           if (ips.length === 0 || stopped()) return;
-          const up = await tcpSem.run(async () => (stopped() ? false : await deps.tcp(ips[0]!, tcpMs)));
+          // Più indirizzi per nome (round robin, IPv4 e IPv6): si provano in ordine, nei limiti di concorrenza e budget.
+          let up = false;
+          for (const ip of ips.slice(0, MAX_IPS_PER_HOST)) {
+            if (stopped()) break;
+            up = await tcpSem.run(async () => (stopped() ? false : await deps.tcp(ip, tcpMs)));
+            if (up) break;
+          }
           if (!up || o.signal?.aborted) return;
           ok[i] = await httpSem.run(async () => (o.signal?.aborted ? false : await deps.page(host)));
         } catch {
@@ -80,13 +89,20 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
   });
 }
 
+/** Quello che serve del risolutore (c-ares). Sostituibile nelle prove. */
+export interface DnsLike {
+  resolve4(host: string): Promise<string[]>;
+  resolve6(host: string): Promise<string[]>;
+}
+
 /** Implementazione vera: c-ares (veramente asincrona, non il pool di getaddrinfo) e socket TCP. */
-export function realDiscoveryDeps(page: (host: string) => Promise<boolean>): DiscoveryDeps {
-  const resolver = new Resolver({ timeout: 1500, tries: 1 });
+export function realDiscoveryDeps(page: (host: string) => Promise<boolean>, resolver: DnsLike = new Resolver({ timeout: 1500, tries: 1 })): DiscoveryDeps {
+  const family = async (f: () => Promise<string[]>): Promise<string[]> => (await withTimeout(f(), 2500).catch(() => null)) ?? [];
   return {
     async dns(host) {
-      const found = await withTimeout(resolver.resolve4(host), 2500);
-      const ips = found ?? [];
+      // A e AAAA insieme. Prima gli IPv4, poi gli IPv6. Un solo indirizzo privato scarta il nome (rebinding).
+      const [v4, v6] = await Promise.all([family(() => resolver.resolve4(host)), family(() => resolver.resolve6(host))]);
+      const ips = [...new Set([...v4, ...v6])];
       if (ips.length === 0 || ips.some(isPrivateAddress)) return [];
       return ips;
     },

@@ -1,16 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
-import { atomicWrite } from "./fsutil.js";
-
-async function readJson(file: string): Promise<unknown | null> {
-  try {
-    return JSON.parse(await readFile(file, "utf8"));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw e;
-  }
-}
+import { atomicWrite, readJsonFile } from "./fsutil.js";
 
 // ---------------------------------------------------------------- impostazioni
 
@@ -90,8 +80,10 @@ export class SettingsStore {
   }
 
   async load(): Promise<void> {
-    const raw = (await readJson(this.file)) as Record<string, unknown> | null;
-    if (!raw || typeof raw !== "object") return;
+    const r = await readJsonFile(this.file, "settings");
+    if (r.state !== "ok") return; // assente o rovinato (copia .rovinato già fatta): valori predefiniti
+    const raw = r.value as Record<string, unknown> | null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     this.legacyPaired_ = raw.paired === true;
     this.data = {
       sensitivity: clamp(raw.sensitivity, 1, 10, DEFAULT_SETTINGS.sensitivity),

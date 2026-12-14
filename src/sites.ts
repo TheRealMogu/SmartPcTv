@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile } from "node:fs/promises";
 import { SITES_FILE } from "./config.js";
-import { atomicWrite } from "./fsutil.js";
+import { atomicWrite, readJsonFile } from "./fsutil.js";
 import { normalizeZoom } from "./zoomlevels.js";
 
 export interface Site {
@@ -195,19 +195,17 @@ export class SiteStore {
 
   /** Legge il file; se manca lo crea con i siti di prova. */
   async load(): Promise<void> {
-    let raw: string | null = null;
-    try {
-      raw = await readFile(this.file, "utf8");
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
-    if (raw === null) {
+    const r = await readJsonFile(this.file, "sites");
+    const parsed: unknown = r.state === "ok" ? r.value : null;
+    if (r.state === "missing" || r.state === "corrupt" || !Array.isArray(parsed)) {
+      if (r.state === "ok") {
+        console.error("[sites] formato non valido (atteso un elenco): si riparte dai siti iniziali (copia in sites.json.rovinato)");
+        await copyFile(this.file, `${this.file}.rovinato`).catch(() => {});
+      }
       this.sites = SEED.map((s, i) => ({ id: randomUUID(), iconPath: null, order: i, ...s }));
       await this.save();
       return;
     }
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error(`${this.file}: formato non valido (atteso un elenco di siti)`);
     const good = parsed.map(sanitizeSite).filter((x): x is Site => !!x);
     const seen = new Set<string>();
     this.sites = good.filter((x) => !seen.has(x.id) && !!seen.add(x.id));

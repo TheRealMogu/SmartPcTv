@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 /** Cartella privata: 0700 (anche se esisteva già con permessi più larghi). */
@@ -35,4 +35,26 @@ export function atomicWrite(file: string, data: string | Buffer, mode = 0o600): 
   queues.set(file, tail);
   void tail.then(() => queues.get(file) === tail && queues.delete(file));
   return next;
+}
+
+/**
+ * Legge un file JSON. Assente → `missing`. Illeggibile (troncato, non JSON): si tiene una copia
+ * `<file>.rovinato` e si dice `corrupt`, così chi chiama riparte dai valori predefiniti senza fermare l'avvio.
+ * Altri errori (permessi, disco) restano errori: non si butta via un file che esiste solo perché non si legge.
+ */
+export async function readJsonFile(file: string, label: string): Promise<{ state: "ok"; value: unknown } | { state: "missing" } | { state: "corrupt" }> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return { state: "missing" };
+    throw e;
+  }
+  try {
+    return { state: "ok", value: JSON.parse(text) };
+  } catch {
+    console.error(`[${label}] file rovinato: si riparte dai valori predefiniti (copia in ${file}.rovinato)`);
+    await copyFile(file, `${file}.rovinato`).catch(() => {});
+    return { state: "corrupt" };
+  }
 }

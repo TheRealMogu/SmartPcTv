@@ -233,9 +233,43 @@ test("settings.json: valori sbagliati tornano ai predefiniti; permessi 0600", as
     assert.deepEqual(v.quickKeys.ids, []);
     await s.update({ sensitivity: 7 });
     assert.equal((await stat(file)).mode & 0o777, 0o600);
-    await writeFile(file, "{non è json");
-    await assert.rejects(new SettingsStore(file).load());
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("file JSON troncati: settings.json e sites.json non fermano l'avvio, copia .rovinato e valori predefiniti", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "salotto-sec-"));
+  const orig = console.error;
+  const logs: string[] = [];
+  console.error = (m: string) => void logs.push(String(m));
+  try {
+    const sf = join(dir, "settings.json");
+    await writeFile(sf, '{"sensitivity": 8, "backgro');
+    const s = new SettingsStore(sf);
+    await s.load();
+    assert.equal(s.get().sensitivity, 5, "valori predefiniti");
+    assert.equal(await readFile(`${sf}.rovinato`, "utf8"), '{"sensitivity": 8, "backgro');
+    await s.update({ sensitivity: 7 });
+    assert.equal(JSON.parse(await readFile(sf, "utf8")).sensitivity, 7, "dopo il primo salvataggio il file è sano");
+
+    const f = join(dir, "sites.json");
+    await writeFile(f, '[{"id":"a","name":"A","url":"https://a.');
+    const st = new SiteStore(f);
+    await st.load();
+    assert.ok(st.list().length > 0, "siti iniziali");
+    assert.equal(await readFile(`${f}.rovinato`, "utf8"), '[{"id":"a","name":"A","url":"https://a.');
+    assert.ok(Array.isArray(JSON.parse(await readFile(f, "utf8"))), "il file riscritto è valido");
+
+    // Un JSON valido ma di forma sbagliata (non un elenco) segue la stessa strada.
+    await writeFile(f, '{"siti": []}');
+    const st2 = new SiteStore(f);
+    await st2.load();
+    assert.ok(st2.list().length > 0);
+    assert.equal(await readFile(`${f}.rovinato`, "utf8"), '{"siti": []}');
+    assert.ok(logs.some((l) => l.includes("rovinato")));
+  } finally {
+    console.error = orig;
     await rm(dir, { recursive: true, force: true });
   }
 });

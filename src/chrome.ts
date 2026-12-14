@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { chmod, lstat, mkdir, readFile, realpath, unlink } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { chmod, lstat, mkdir, readFile, readlink, realpath, unlink } from "node:fs/promises";
+import { hostname } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ensurePrivateDir } from "./fsutil.js";
 import { debugBase, debugState, type PortState } from "./devtools.js";
 import WebSocket from "ws";
@@ -36,9 +37,42 @@ export function isInside(a: string, dir: string): boolean {
  * di Salotto: un profilo che con un collegamento punta altrove (per esempio al profilo di tutti i giorni) si rifiuta.
  */
 export async function resolveProfile(profile: string = CHROME_PROFILE_DIR, dataDir: string = CONFIG_DIR): Promise<string> {
-  const [p, d] = await Promise.all([realpath(profile), realpath(dataDir)]);
-  if (!isInside(p, d)) throw new Error("il profilo di Chrome non sta dentro la cartella dati di Salotto: non lo uso");
+  const [p, d] = await Promise.all([realpath(resolve(dataDir, profile)), realpath(dataDir)]);
+  if (!isInside(p, d)) throw new Error(NOT_INSIDE);
   return p;
+}
+
+const NOT_INSIDE = "il profilo di Chrome non sta dentro la cartella dati di Salotto: non lo uso";
+
+/** Percorso vero (realpath) della parte che esiste già, più i pezzi ancora da creare. */
+async function realSoFar(path: string): Promise<string> {
+  const missing: string[] = [];
+  for (let cur = path; ; ) {
+    try {
+      return join(await realpath(cur), ...missing);
+    } catch (e) {
+      const up = dirname(cur);
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT" || up === cur) throw e;
+      missing.unshift(basename(cur));
+      cur = up;
+    }
+  }
+}
+
+/**
+ * Controllo del profilo PRIMA di creare o toccare qualunque cosa. La cartella dati deve essere un percorso
+ * assoluto; il profilo, se relativo, si risolve rispetto alla cartella dati (mai rispetto alla cartella corrente).
+ * Deve stare dentro la cartella dati ed esserne un'altra cartella, sia a parole sia nei percorsi veri della
+ * parte che esiste già (collegamenti compresi). Ritorna i due percorsi assoluti.
+ */
+export async function checkProfile(profile: string, dataDir: string): Promise<{ profile: string; dataDir: string }> {
+  if (!isAbsolute(dataDir)) throw new Error("la cartella dati di Salotto deve essere un percorso assoluto");
+  const d = resolve(dataDir);
+  const p = resolve(d, profile);
+  if (!isInside(p, d)) throw new Error(NOT_INSIDE);
+  const [rp, rd] = await Promise.all([realSoFar(p), realSoFar(d)]);
+  if (!isInside(rp, rd)) throw new Error(NOT_INSIDE);
+  return { profile: p, dataDir: d };
 }
 
 /** Contenuto di `DevToolsActivePort`: riga 1 la porta, riga 2 il percorso `/devtools/browser/<id>`. */
@@ -86,10 +120,29 @@ export interface BrowserSite {
   tries: number;
   /** Dove si tiene la porta scoperta. */
   state: PortState;
+  /** Attese crescenti per /json/version quando la porta è lenta (risponde tardi, non è muta). */
+  timeouts?: number[];
+  /** Tempo massimo di una verifica intera, anche quando la porta è lenta. */
+  budgetMs?: number;
 }
 const REAL_SITE: BrowserSite = { profile: CHROME_PROFILE_DIR, dataDir: CONFIG_DIR, tries: 3, state: debugState };
 /** Dopo l'avvio Chrome impiega un po' a scrivere il file: si aspetta fino a circa 5 s. */
 const LAUNCH_TRIES = 25;
+/** Porta che tarda: si riprova con attese più lunghe, entro circa 10 s in tutto. */
+const PROBE_TIMEOUTS = [1_000, 3_000, 6_000];
+const VERIFY_BUDGET_MS = 10_000;
+const CLOSE_AND_RESTART = "Chiudi Chrome di Salotto e riavvia";
+
+/** Perché la verifica non è passata: file assente, porta muta (file vecchio), porta lenta, browser con un altro id. */
+export type CheckFailure = "missing" | "stale" | "slow" | "foreign";
+export class ChromeCheckError extends Error {
+  constructor(
+    message: string,
+    readonly kind: CheckFailure,
+  ) {
+    super(message);
+  }
+}
 
 /** Una sola verifica per ogni avvio di Chrome (l'id del browser cambia a ogni avvio). */
 let verifiedBrowser: string | null = null;
@@ -99,33 +152,49 @@ let verifiedBrowser: string | null = null;
  * `DevToolsActivePort`: riga 1 la porta scelta, riga 2 `/devtools/browser/<id>`. Si legge quello del profilo
  * dedicato (risolto con `realpath`) e si controlla che la porta risponda e che /json/version dichiari lo stesso
  * id: un file rimasto da un Chrome chiuso o crollato non passa (porta muta o id diverso) e si ignora.
- * Un Chrome estraneo non scrive nel nostro profilo, quindi non può passare. Nel dubbio: errore.
+ * Una porta che risponde tardi non è una porta muta: si riprova con un'attesa più lunga (1, 3, 6 s), ma la
+ * verifica intera non supera circa 10 s.
+ * Un Chrome estraneo non scrive nel nostro profilo, quindi non può passare. Nel dubbio: errore (`ChromeCheckError`).
  * Ritorna l'indirizzo WebSocket del browser e ricorda la porta in `site.state`.
  */
 export async function verifyBrowser(site: BrowserSite = REAL_SITE, tries: number = site.tries): Promise<string> {
   const profile = await resolveProfile(site.profile, site.dataDir);
-  let why = "nessun Chrome di Salotto in esecuzione";
-  for (let i = 0; i < Math.max(1, tries); i++) {
+  const steps = site.timeouts ?? PROBE_TIMEOUTS;
+  const deadline = Date.now() + (site.budgetMs ?? VERIFY_BUDGET_MS);
+  let fail = new ChromeCheckError("nessun Chrome di Salotto in esecuzione", "missing");
+  let step = 0;
+  for (let i = 0; ; ) {
     const active = parseActivePort(await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => ""));
     if (active) {
       try {
         const base = `http://${DEBUG_HOST}:${active.port}`;
-        const v = await getJson<{ webSocketDebuggerUrl?: string }>("/json/version", 1000, base);
+        const wait = Math.max(1, Math.min(steps[step]!, deadline - Date.now()));
+        const v = await getJson<{ webSocketDebuggerUrl?: string }>("/json/version", wait, base);
         if (v.webSocketDebuggerUrl && sameBrowser(v.webSocketDebuggerUrl, active)) {
           site.state.port = active.port;
           if (site === REAL_SITE) verifiedBrowser = v.webSocketDebuggerUrl;
           return v.webSocketDebuggerUrl;
         }
-        why = `il Chrome sulla porta ${active.port} non è quello di Salotto (id diverso da quello del suo profilo): non lo comando`;
-      } catch {
-        why = "il file DevToolsActivePort è vecchio (la porta non risponde)";
+        fail = new ChromeCheckError(`il Chrome sulla porta ${active.port} non è quello di Salotto (id diverso da quello del suo profilo): non lo comando`, "foreign");
+      } catch (e) {
+        if ((e as Error).name === "TimeoutError") {
+          fail = new ChromeCheckError(`il Chrome di Salotto sulla porta ${active.port} non risponde in tempo`, "slow");
+          // Lento, non morto: stesso tentativo con un'attesa più lunga, finché resta tempo.
+          if (step + 1 < steps.length && Date.now() < deadline) {
+            step++;
+            continue;
+          }
+          break;
+        }
+        fail = new ChromeCheckError("il file DevToolsActivePort è vecchio (la porta non risponde)", "stale");
       }
-    } else why = "DevToolsActivePort non trovato nel profilo di Salotto";
-    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 200));
+    } else fail = new ChromeCheckError("DevToolsActivePort non trovato nel profilo di Salotto", "missing");
+    if (++i >= Math.max(1, tries) || Date.now() + 200 > deadline) break;
+    await new Promise((r) => setTimeout(r, 200));
   }
   if (site === REAL_SITE) verifiedBrowser = null;
   site.state.port = null;
-  throw new Error(why);
+  throw fail;
 }
 
 /** true se il Chrome di Salotto (verificato, non uno qualunque) è in esecuzione. */
@@ -138,17 +207,92 @@ export async function chromeAlive(site: BrowserSite = REAL_SITE): Promise<boolea
   }
 }
 
+/** Il processo esiste e non è uno zombi. */
+async function pidAlive(pid: number): Promise<boolean> {
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") return false;
+  }
+  const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => null);
+  return stat === null || !/^\d+ \(.*\) Z/s.test(stat);
+}
+
+/** Chi tiene aperto il profilo secondo Chrome stesso (`SingletonLock`, collegamento `<computer>-<pid>`). */
+export interface ProfileUser {
+  /** 0 se non si sa (altro computer, forma sconosciuta): nel dubbio il profilo si considera in uso. */
+  pid: number;
+  /** Argomenti del processo letti da /proc; null se non leggibili. */
+  args: string[] | null;
+  /** Il processo usa esattamente il profilo dedicato (un solo --user-data-dir, assoluto, stesso percorso vero). */
+  ours: boolean;
+}
+
+function userDataDirs(args: string[]): string[] {
+  const dirs: string[] = [];
+  args.forEach((a, i) => {
+    if (a.startsWith("--user-data-dir=")) dirs.push(a.slice("--user-data-dir=".length));
+    else if (a === "--user-data-dir" && args[i + 1] !== undefined) dirs.push(args[i + 1]!);
+  });
+  return dirs;
+}
+
 /**
- * Prepara il profilo dedicato. Prima si RISOLVE e si valida (realpath, deve stare dentro la cartella dati), poi
- * soltanto sul percorso risolto si fa chmod: nessun permesso fuori dalla cartella dati viene mai toccato, anche
- * se il profilo fosse un collegamento. Il file della porta rimasto da un avvio precedente si toglie.
+ * Il profilo `profile` (percorso vero) è in uso da un processo vivo? null se no: nessun `SingletonLock`, oppure
+ * lock rimasto da un processo morto, oppure pid ormai di un programma che non apre profili Chrome.
+ */
+export async function profileUser(profile: string): Promise<ProfileUser | null> {
+  const target = await readlink(join(profile, "SingletonLock")).catch(() => null);
+  if (target === null) return null;
+  const m = /^(.+)-(\d+)$/.exec(target);
+  if (!m || m[1] !== hostname()) return { pid: 0, args: null, ours: false };
+  const pid = Number(m[2]);
+  if (pid <= 1 || pid === process.pid || !(await pidAlive(pid))) return null;
+  const args = await readFile(`/proc/${pid}/cmdline`, "utf8").then((t) => t.split("\0").filter(Boolean), () => null);
+  if (!args) return { pid, args: null, ours: false };
+  const dirs = userDataDirs(args);
+  if (dirs.length === 0) return null; // pid riusato da un altro programma: il lock è vecchio
+  const ours = dirs.length === 1 && isAbsolute(dirs[0]!) && (await realpath(dirs[0]!).catch(() => null)) === profile;
+  return { pid, args, ours };
+}
+
+/** Il Chrome di una versione precedente di Salotto: profilo dedicato ma senza porta 0, quindi senza DevToolsActivePort. */
+function isOldSalottoChrome(u: ProfileUser): boolean {
+  return u.ours && !!u.args && !u.args.includes("--remote-debugging-port=0");
+}
+
+/**
+ * Chiude il Chrome di una versione precedente (SIGTERM, chiusura ordinata). Subito prima del segnale si ricontrolla
+ * che il processo sia lo stesso e usi esattamente il profilo dedicato; si aspetta che esca fino a `waitMs`.
+ */
+async function closeOldChrome(profile: string, user: ProfileUser, waitMs: number): Promise<boolean> {
+  const again = await profileUser(profile);
+  if (!again || again.pid !== user.pid || !isOldSalottoChrome(again)) return false;
+  try {
+    process.kill(user.pid, "SIGTERM");
+  } catch {
+    return false;
+  }
+  for (const end = Date.now() + waitMs; Date.now() < end; ) {
+    if (!(await pidAlive(user.pid))) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return !(await pidAlive(user.pid));
+}
+
+/**
+ * Prepara il profilo dedicato. Prima si VALIDA tutto (percorso assoluto o relativo alla cartella dati, dentro la
+ * cartella dati e diverso da essa, anche nei percorsi veri): solo dopo si creano le cartelle e si fa chmod, e solo
+ * sul percorso risolto, così nessun permesso fuori dalla cartella dati viene mai toccato.
+ * Il file della porta rimasto da un avvio precedente si toglie, ma mai mentre un processo vivo tiene il profilo.
  */
 export async function prepareProfile(site: Pick<BrowserSite, "profile" | "dataDir"> = REAL_SITE): Promise<string> {
-  await ensurePrivateDir(site.dataDir);
-  if (!(await lstat(site.profile).catch(() => null))) await mkdir(site.profile, { mode: 0o700 }); // nuovo: nessun collegamento da seguire
-  const real = await resolveProfile(site.profile, site.dataDir);
+  const { profile, dataDir } = await checkProfile(site.profile, site.dataDir);
+  await ensurePrivateDir(dataDir);
+  if (!(await lstat(profile).catch(() => null))) await mkdir(profile, { recursive: true, mode: 0o700 }); // nuovo: nessun collegamento da seguire
+  const real = await resolveProfile(profile, dataDir);
   await chmod(real, 0o700).catch(() => {});
-  await unlink(join(real, "DevToolsActivePort")).catch(() => {});
+  if (!(await profileUser(real))) await unlink(join(real, "DevToolsActivePort")).catch(() => {});
   return real;
 }
 
@@ -181,14 +325,32 @@ export async function launchChrome(): Promise<void> {
 
 /**
  * Se il Chrome di Salotto è già su (anche partito prima di questo avvio di Salotto), si riaggancia: si legge
- * DevToolsActivePort e si verifica l'id. Altrimenti lo lancia (porta 0) e aspetta il file fino a circa 5 s.
+ * DevToolsActivePort e si verifica l'id. Se non si verifica ma il profilo è tenuto da un processo vivo, NON se ne
+ * lancia un secondo (Chrome lo passerebbe a quello già aperto): se è il Chrome di una versione precedente di Salotto
+ * (profilo dedicato, niente porta 0) lo si chiude e si rilancia; altrimenti errore "Chiudi Chrome di Salotto e riavvia".
+ * Se nessuno tiene il profilo lo lancia (porta 0) e aspetta il file fino a circa 5 s.
  * In ogni caso dice "ok" solo dopo la verifica d'identità; il motivo del rifiuto resta in `lastChromeError`.
  */
-export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => Promise<void> = launchChrome, tries: number = LAUNCH_TRIES): Promise<boolean> {
+export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => Promise<void> = launchChrome, tries: number = LAUNCH_TRIES, closeWaitMs = 8_000): Promise<boolean> {
   lastChromeError = null;
-  if (await chromeAlive(site)) return true;
-  console.log("[chrome] non attivo, lo lancio col profilo dedicato");
+  let first: Error;
   try {
+    await verifyBrowser(site, 1);
+    return true;
+  } catch (e) {
+    first = e as Error;
+  }
+  try {
+    const profile = await resolveProfile(site.profile, site.dataDir).catch(() => null);
+    const user = profile ? await profileUser(profile) : null;
+    if (user) {
+      if (!isOldSalottoChrome(user)) {
+        throw new Error(`Chrome di Salotto è già aperto${user.pid ? ` (pid ${user.pid})` : ""} ma non si lascia verificare (${first.message}): non ne apro un secondo. ${CLOSE_AND_RESTART}`);
+      }
+      console.warn(`[chrome] il Chrome di Salotto (pid ${user.pid}) è di una versione precedente, senza DevToolsActivePort: lo chiudo`);
+      if (!(await closeOldChrome(profile!, user, closeWaitMs))) throw new Error(`il Chrome di Salotto di una versione precedente (pid ${user.pid}) non si chiude. ${CLOSE_AND_RESTART}`);
+    }
+    console.log("[chrome] non attivo, lo lancio col profilo dedicato");
     await launch();
     await verifyBrowser(site, tries);
     return true;
@@ -202,23 +364,39 @@ export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => 
 /** Perché l'ultimo `ensureChrome()` ha detto no (null se è andato bene). */
 export let lastChromeError: string | null = null;
 
-/** Se Chrome si chiude lo riapre sulla home, con pausa crescente se fallisce. */
-export function watchChrome(): () => void {
-  let delay = 5_000;
+export interface WatchOptions {
+  site?: BrowserSite;
+  launch?: () => Promise<void>;
+  /** Pausa tra due controlli quando va tutto bene (5 s); se fallisce raddoppia, fino a 12 volte tanto. */
+  everyMs?: number;
+}
+
+/**
+ * Tiene d'occhio il Chrome di Salotto: il primo controllo è subito, poi ogni 5 s. Se manca lo rilancia (pausa
+ * crescente fino a 60 s se non riesce). Parte comunque, anche se il primo tentativo fallisce: appena il problema
+ * si risolve `onChange(true)` arriva senza riavviare Salotto. `onChange` riceve ogni cambio di stato o di motivo.
+ */
+export function watchChrome(onChange: (ok: boolean, why: string | null) => void = () => {}, opts: WatchOptions = {}): () => void {
+  const site = opts.site ?? REAL_SITE;
+  const every = opts.everyMs ?? 5_000;
+  let delay = every;
   let timer: NodeJS.Timeout;
   let stopped = false;
+  let last: string | undefined;
   const tick = async () => {
     if (stopped) return;
-    if (await chromeAlive()) {
-      delay = 5_000;
-    } else {
-      console.warn("[chrome] chiuso, lo riapro sulla home");
-      const ok = await ensureChrome();
-      delay = ok ? 5_000 : Math.min(delay * 2, 60_000);
+    const ok = await ensureChrome(site, opts.launch ?? launchChrome);
+    if (stopped) return;
+    const why = ok ? null : (lastChromeError ?? "Chrome non disponibile");
+    const now = ok ? "ok" : `ko:${why}`;
+    if (now !== last) {
+      last = now;
+      onChange(ok, why);
     }
-    if (!stopped) timer = setTimeout(tick, delay);
+    delay = ok ? every : Math.min(delay * 2, every * 12);
+    timer = setTimeout(tick, delay);
   };
-  timer = setTimeout(tick, delay);
+  timer = setTimeout(tick, 0);
   return () => {
     stopped = true;
     clearTimeout(timer);

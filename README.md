@@ -86,6 +86,18 @@ Chrome usa solo il profilo dedicato `~/.config/salotto/chrome-profile`. Gli adbl
 
 </details>
 
+### Aggiornamento
+
+Passando a questa versione, prima di aggiornare ferma il servizio e chiudi il Chrome di Salotto:
+
+```bash
+systemctl --user stop salotto.service
+```
+
+Poi chiudi la finestra di Chrome di Salotto (schermo intero: `Alt+F4`), aggiorna (`git pull`, `npm ci`, `./install.sh`) e riavvia il servizio.
+
+Motivo: il Chrome aperto dalla versione precedente non scrive il file con cui Salotto lo riconosce. Se lo trova ancora aperto, Salotto prova a chiuderlo da solo, ma solo dopo aver verificato che usi esattamente il profilo dedicato. Se non ci riesce, non apre un secondo Chrome e mostra sulla TV «Chiudi Chrome di Salotto e riavvia».
+
 ## Primo avvio e QR
 
 Al primo avvio la TV mostra un QR valido 5 minuti. Inquadralo con la fotocamera, apri il link e scegli *Condividi, Aggiungi a Home*.

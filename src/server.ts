@@ -41,11 +41,13 @@ interface Conn {
   /** Testo e tasti si eseguono uno dopo l'altro, nell'ordine in cui arrivano. */
   chain: Promise<void>;
   /** Pulsanti virtuali tenuti premuti (con il timer di sicurezza). */
-  pressed?: Map<Button, NodeJS.Timeout>;
+  pressed?: Map<Button, { timer: NodeJS.Timeout; since: number }>;
 }
 
 /** Un pulsante virtuale tenuto premuto oltre questo tempo viene rilasciato da solo. */
 const BUTTON_SAFETY_MS = 20_000;
+/** Limite assoluto: anche un gesto attivo si rilascia dopo questo tempo. */
+const BUTTON_MAX_MS = 120_000;
 
 export interface Running {
   app: FastifyInstance;
@@ -53,7 +55,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -398,35 +400,60 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     });
   });
 
-  /** Pulsanti virtuali premuti da questa connessione: se il telefono sparisce a metà trascinamento, vanno rilasciati. */
-  function trackButtons(conn: Conn, cmd: { type: string; button?: Button }): void {
-    if (cmd.type !== "down" && cmd.type !== "up") return;
-    const b = cmd.button ?? "left";
+  /**
+   * Pulsanti virtuali. Il puntatore è uno solo per tutti, quindi i pulsanti hanno proprietari:
+   * `held` dice quali connessioni tengono premuto ciascun pulsante. Il "giù" parte alla prima, il "su" quando
+   * l'ultima rilascia: un telefono non può rilasciare ciò che un altro sta usando. Il timer di sicurezza di
+   * ogni connessione si rinnova a ogni movimento del gesto, con un limite massimo assoluto.
+   */
+  const held = new Map<Button, Set<Conn>>();
+  const safetyMs = () => seed.buttonSafetyMs ?? BUTTON_SAFETY_MS;
+  const maxMs = () => seed.buttonMaxMs ?? BUTTON_MAX_MS;
+  const ptr = (f: () => void) => {
+    try {
+      f();
+    } catch {
+      /* il ponte non risponde: niente da fare */
+    }
+  };
+
+  function armButton(conn: Conn, b: Button): void {
     const pressed = (conn.pressed ??= new Map());
-    if (cmd.type === "up") {
-      clearTimeout(pressed.get(b));
-      pressed.delete(b);
-      return;
-    }
-    clearTimeout(pressed.get(b));
-    const t = setTimeout(() => releaseButtons(conn, b), seed.buttonSafetyMs ?? BUTTON_SAFETY_MS);
-    t.unref?.();
-    pressed.set(b, t);
+    const cur = pressed.get(b);
+    const since = cur?.since ?? Date.now();
+    if (cur) clearTimeout(cur.timer);
+    const left = Math.max(0, since + maxMs() - Date.now());
+    const timer = setTimeout(() => releaseButton(conn, b), Math.min(safetyMs(), left));
+    timer.unref?.();
+    pressed.set(b, { timer, since });
   }
-  function releaseButtons(conn: Conn, only?: Button): void {
-    const pressed = conn.pressed;
-    if (!pressed) return;
-    for (const [b, t] of [...pressed]) {
-      if (only && b !== only) continue;
-      clearTimeout(t);
-      pressed.delete(b);
-      try {
-        pointer.up(b);
-      } catch {
-        /* il ponte non risponde: niente da rilasciare */
-      }
-    }
+  function pressButton(conn: Conn, b: Button): void {
+    let owners = held.get(b);
+    if (!owners) held.set(b, (owners = new Set()));
+    const first = owners.size === 0;
+    owners.add(conn);
+    armButton(conn, b);
+    if (first) ptr(() => pointer.down(b));
   }
+  /** Rilascia il pulsante di questa connessione; il "su" vero parte solo se non lo tiene più nessuno. */
+  function releaseButton(conn: Conn, b: Button): void {
+    const own = conn.pressed?.get(b);
+    if (own) clearTimeout(own.timer);
+    conn.pressed?.delete(b);
+    const owners = held.get(b);
+    const had = owners?.delete(conn) ?? false;
+    if (owners && owners.size > 0) return; // lo tiene ancora un altro telefono
+    held.delete(b);
+    if (had) ptr(() => pointer.up(b));
+  }
+  function releaseButtons(conn: Conn): void {
+    for (const b of [...(conn.pressed?.keys() ?? [])]) releaseButton(conn, b);
+  }
+  /** Un movimento o uno scroll del gesto in corso rinnova i timer dei pulsanti di questa connessione. */
+  function renewButtons(conn: Conn): void {
+    for (const b of conn.pressed?.keys() ?? []) armButton(conn, b);
+  }
+  const buttonHeldByOther = (conn: Conn, b: Button): boolean => [...(held.get(b) ?? [])].some((c) => c !== conn);
 
   async function handle(conn: Conn, msg: Record<string, unknown>): Promise<void> {
     const reply = (m: Outgoing) => send(conn.ws, m);
@@ -440,7 +467,19 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       const run = async () => {
         try {
           if (cmd.type === "move") cursorMoved();
-          trackButtons(conn, cmd);
+          if (cmd.type === "down" || cmd.type === "up") {
+            const b = cmd.button;
+            if (cmd.type === "down") pressButton(conn, b);
+            else if (conn.pressed?.has(b)) releaseButton(conn, b);
+            else if (!buttonHeldByOther(conn, b)) ptr(() => pointer.up(b)); // nessuno lo tiene: innocuo
+            reply({ type: "result", cmd: cmd.type, ok: true });
+            return;
+          }
+          if ((cmd.type === "click" || cmd.type === "dblclick") && buttonHeldByOther(conn, "button" in cmd ? cmd.button : "left")) {
+            reply({ type: "result", cmd: cmd.type, ok: true }); // il pulsante è in uso da un altro telefono
+            return;
+          }
+          if (cmd.type === "move" || cmd.type === "scroll") renewButtons(conn);
           const extra = await execute(cmd, pointer, {
             siteNav: () => !!opener.current()?.useSiteNav,
             onMedia: (r) => r.blocked && watcher.markBlocked(r.blocked),

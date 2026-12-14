@@ -42,7 +42,7 @@ before(async () => {
   devices = new DeviceStore(join(dir, "devices.json"), join(dir, "local.token")); await devices.load();
   running = await buildServer({
     store, settings, devices, pairings: new PairingSessions(), tlds: new TldStore(join(dir, "tlds.txt"), async () => "# v\nCOM\n"),
-    port, quit: async () => {}, iconDir: join(dir, "icons"), lan: () => null, buttonSafetyMs: 150,
+    port, quit: async () => {}, iconDir: join(dir, "icons"), lan: () => null, buttonSafetyMs: 150, buttonMaxMs: 600,
   });
 });
 after(async () => { await running.close(); await rm(dir, { recursive: true, force: true }); });
@@ -109,4 +109,58 @@ test("errore di Chrome: arriva nello stato mandato ai client", async () => {
   assert.equal((await got).chromeError, "Chrome non verificato: prova");
   running.ctx.setChromeError(null);
   ws.close();
+});
+
+const send = (ws: WebSocket, m: object) => ws.send(JSON.stringify(m));
+const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("due telefoni sullo stesso pulsante: il rilascio di uno non lascia andare l'altro", async () => {
+  calls.length = 0;
+  const a = await phone();
+  const b = await phone();
+  send(a.ws, { type: "down", button: "left" });
+  await until(() => calls.length === 1);
+  send(b.ws, { type: "down", button: "left" });
+  await tick(30);
+  assert.deepEqual(calls, ["down:left"], "il pulsante è già giù: nessun secondo giù");
+  a.ws.terminate(); // A sparisce, B tiene ancora (entro il timer di 150 ms)
+  await tick(40);
+  assert.deepEqual(calls, ["down:left"], "B lo tiene: nessun su");
+  send(b.ws, { type: "up", button: "left" });
+  await until(() => calls.includes("up:left"));
+  assert.deepEqual(calls, ["down:left", "up:left"]);
+  b.ws.close();
+});
+
+test("un 'su' o un clic di un telefono che non tiene il pulsante non tocca quello dell'altro", async () => {
+  calls.length = 0;
+  const a = await phone();
+  const b = await phone();
+  send(a.ws, { type: "down", button: "left" });
+  await until(() => calls.length === 1);
+  send(b.ws, { type: "up", button: "left" });
+  send(b.ws, { type: "click", button: "left" });
+  await tick(40);
+  assert.deepEqual(calls, ["down:left"]);
+  send(b.ws, { type: "click", button: "right" }); // l'altro pulsante è libero: il clic passa (il finto puntatore non lo registra)
+  send(a.ws, { type: "up", button: "left" });
+  await until(() => calls.includes("up:left"));
+  a.ws.close(); b.ws.close();
+});
+
+test("timeout rinnovabile: un trascinamento attivo non si interrompe, ma il limite assoluto vale", async () => {
+  calls.length = 0;
+  const a = await phone();
+  send(a.ws, { type: "down", button: "left" });
+  await until(() => calls.includes("down:left"));
+  const t0 = Date.now();
+  // Muovendosi ogni 60 ms il timer di 150 ms si rinnova: oltre 400 ms il pulsante è ancora giù.
+  while (Date.now() - t0 < 400) { send(a.ws, { type: "move", dx: 1, dy: 0 }); await tick(60); }
+  assert.deepEqual(calls, ["down:left"], "gesto attivo: nessun rilascio");
+  // Si continua: il limite assoluto (600 ms) lo rilascia comunque.
+  while (!calls.includes("up:left") && Date.now() - t0 < 1500) { send(a.ws, { type: "move", dx: 1, dy: 0 }); await tick(60); }
+  const at = Date.now() - t0;
+  assert.ok(calls.includes("up:left"), "rilasciato dal limite assoluto");
+  assert.ok(at >= 550 && at < 1100, `rilascio a ${at} ms`);
+  a.ws.close();
 });

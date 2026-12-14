@@ -14,19 +14,22 @@ function post(type, p, button) {
   const e = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(p.x, p.y), button);
   $.CGEventPost($.kCGHIDEventTap, e);
 }
-let drag = null; // pulsante tenuto premuto
+const held = new Set(); // pulsanti tenuti premuti ("L", "R"), come nel ponte Windows
+const dragging = () => (held.has("R") ? "R" : held.has("L") ? "L" : null);
 function handle(line) {
   const t = line.trim().split(/\s+/);
   if (t[0] === "m") {
     const c = where();
     const p = clamp({ x: c.x + Number(t[1]), y: c.y + Number(t[2]) });
+    const drag = dragging();
     post(drag === "R" ? $.kCGEventRightMouseDragged : drag === "L" ? $.kCGEventLeftMouseDragged : $.kCGEventMouseMoved, p, drag === "R" ? $.kCGMouseButtonRight : $.kCGMouseButtonLeft);
   } else if (t[0] === "d" || t[0] === "u") {
     const right = t[1] === "R";
     const down = t[0] === "d";
     const type = right ? (down ? $.kCGEventRightMouseDown : $.kCGEventRightMouseUp) : down ? $.kCGEventLeftMouseDown : $.kCGEventLeftMouseUp;
     post(type, where(), right ? $.kCGMouseButtonRight : $.kCGMouseButtonLeft);
-    drag = down ? t[1] : null;
+    if (down) held.add(right ? "R" : "L");
+    else held.delete(right ? "R" : "L");
   } else if (t[0] === "w") {
     // DY > 0: la pagina scorre verso il basso = rotellina verso il basso (valore negativo in CoreGraphics)
     // Al massimo 50 tacche per comando (stesso limite del server).
@@ -38,9 +41,7 @@ function handle(line) {
 
 // Alla chiusura (stdin chiuso o segnale di terminazione) un pulsante rimasto giù va rilasciato.
 function releaseAll() {
-  if (drag) {
-    handle("u " + drag);
-  }
+  for (const b of [...held]) handle("u " + b);
 }
 const input = $.NSFileHandle.fileHandleWithStandardInput;
 let buf = "";

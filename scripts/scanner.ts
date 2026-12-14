@@ -3,7 +3,7 @@
 import { isIPv6 } from "node:net";
 
 /** File che contengono gli schemi di ricerca e gli esempi: non si scansionano. */
-export const SELF = ["test/secrets.test.ts", "scripts/scanner.ts"];
+export const SELF = ["test/secrets.test.ts", "test/history-scan.test.ts", "scripts/scanner.ts"];
 
 // Dati finti ammessi nelle prove: file → valori esatti. Tutto il resto, anche in test/, è un problema.
 // Sono tutti vettori di prova per i controlli "indirizzo privato" (reti d'esempio, non quelle dell'utente) e i prefissi in network.ts.

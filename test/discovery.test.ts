@@ -90,3 +90,19 @@ test("discovery: a budget esaurito non parte nessun nuovo tentativo", async () =
   await discover(deps, { ...opts(["it", "com", "net"]), budgetMs: 30 });
   assert.deepEqual(tried, [], "il DNS ha finito oltre il budget: nessun TCP");
 });
+
+test("discovery: un tentativo già partito non trattiene la scoperta oltre il budget", async () => {
+  const deps: DiscoveryDeps = {
+    dns: async () => [A1],
+    tcp: () => new Promise<boolean>(() => {}), // non risponde mai
+    page: async () => true,
+  };
+  const t0 = Date.now();
+  assert.deepEqual(await discover(deps, { ...opts(["it"]), budgetMs: 150, tcpTimeoutMs: 60_000 }), []);
+  assert.ok(Date.now() - t0 < 1000, `tornata dopo ${Date.now() - t0} ms`);
+  // Annullamento: stessa cosa
+  const ctl = new AbortController();
+  const p = discover({ ...deps, dns: () => new Promise<string[]>(() => {}) }, { ...opts(["it"]), budgetMs: 60_000, signal: ctl.signal });
+  setTimeout(() => ctl.abort(), 50);
+  assert.deepEqual(await p, []);
+});

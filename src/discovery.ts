@@ -71,20 +71,34 @@ export async function discover(deps: DiscoveryDeps, o: DiscoveryOpts): Promise<s
       if (first >= 0 && settled.slice(0, first).every(Boolean)) finish();
       else if (pending === 0) finish();
     };
-    const stopped = () => o.signal?.aborted || Date.now() - started > budgetMs;
+    const stopped = () => o.signal?.aborted || Date.now() - started >= budgetMs;
+    /** Un tentativo DNS/TCP già partito si lascia da parte appena scade il budget o arriva l'annullamento (il risultato vale "no"). */
+    const bounded = <T>(p: Promise<T>, none: T): Promise<T> =>
+      new Promise<T>((resolve) => {
+        const left = Math.max(0, started + budgetMs - Date.now());
+        const settle = (v: T) => {
+          clearTimeout(t);
+          o.signal?.removeEventListener("abort", onAbort);
+          resolve(v);
+        };
+        const t = setTimeout(() => settle(none), left);
+        const onAbort = () => settle(none);
+        o.signal?.addEventListener("abort", onAbort, { once: true });
+        p.then(settle, () => settle(none));
+      });
     o.signal?.addEventListener("abort", finish, { once: true });
     if (hosts.length === 0) return finish();
 
     hosts.forEach((host, i) => {
       void (async () => {
         try {
-          const ips = await dnsSem.run(async () => (stopped() ? [] : await deps.dns(host)));
+          const ips = await dnsSem.run(async () => (stopped() ? [] : await bounded(deps.dns(host), [] as string[])));
           if (ips.length === 0 || stopped()) return;
           // Più indirizzi per nome (round robin, IPv4 e IPv6): si provano in ordine, nei limiti di concorrenza e budget.
           let up = false;
           for (const ip of interleave(ips).slice(0, MAX_IPS_PER_HOST)) {
             if (stopped()) break;
-            up = await tcpSem.run(async () => (stopped() ? false : await deps.tcp(ip, tcpMs)));
+            up = await tcpSem.run(async () => (stopped() ? false : await bounded(deps.tcp(ip, tcpMs), false)));
             if (up) break;
           }
           if (!up || o.signal?.aborted) return;

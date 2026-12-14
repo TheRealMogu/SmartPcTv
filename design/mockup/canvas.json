@@ -22,14 +22,14 @@
       "y": 1680,
       "w": 390,
       "h": 844,
-      "title": "Telefono · Trackpad"
+      "title": "Telefono · Trackpad (superato da Remoto)"
     },
     "Tastiera.dc.html": {
       "x": 470,
       "y": 1680,
       "w": 390,
       "h": 844,
-      "title": "Telefono · Tastiera"
+      "title": "Telefono · Tastiera (superata da Remoto)"
     },
     "Siti.dc.html": {
       "x": 940,
@@ -143,7 +143,7 @@
     "n4": {
       "x": 0,
       "y": 3720,
-      "text": "Telecomando dinamico · prototipo",
+      "text": "Telecomando semplice · prototipo",
       "kind": "title1",
       "maxW": 1100
     },

@@ -24,10 +24,10 @@ Una home da Smart TV sul mini PC Debian, comandata dal telefono come telecomando
 | Funzione | Dettaglio |
 |---|---|
 | Home TV | Griglia dei siti, ora, stato del telefono, QR, impostazioni, alimentazione |
-| Telecomando dinamico | Il pannello cambia da solo secondo la pagina: catalogo, video, testo, altro |
-| Trackpad vero | Cursore relativo, tocco = clic, due dita = scorri, clic destro |
-| Controlli video | Posizione, ±10 secondi, play, schermo intero, sottotitoli, velocità, prossimo |
-| Siti | Aggiungi, rinomina, riordina, rimuovi, zoom per sito, tasti rapidi |
+| Telecomando semplice | Una superficie grande: scorri per spostarti, tocca per OK. Sotto, sette tasti |
+| Mouse | Un interruttore: la superficie diventa un trackpad (trascina, tocca, due dita per scorrere) |
+| Vibrazione | Un colpetto a ogni passo e a ogni OK, due al bordo (iPhone con iOS 18 o successivo) |
+| Siti | Aggiungi, rinomina, riordina, rimuovi, zoom per sito |
 | Dominio dinamico | Ritrova un sito che cambia indirizzo, partendo da una firma |
 | Impostazioni per la TV | Si usano con frecce e OK, oppure con mouse e tastiera sul PC |
 | Sistema | Timer di sospensione, uscita audio, sospendi, esci, spegni |
@@ -106,20 +106,20 @@ Il QR compare da solo solo se non c'è nessun telefono abbinato. Resta sempre ra
 
 ## Il telecomando
 
-![Telecomando: Auto, Trackpad, Frecce, Media](docs/img/telecomando.png)
+![Telecomando: superficie, Mouse acceso, tastiera](docs/img/telecomando.png)
 
-Dall'alto: stato, riga dei siti, superficie, pannello, selettore dei modi, barra fissa (Indietro, Home, Tastiera, Vol−, Vol+).
+| Gesto o tasto | Cosa fa |
+|---|---|
+| Scorri sulla superficie | Un passo nella direzione: il bordo bianco si sposta tra schede e pulsanti |
+| Tocca la superficie | OK: clic sull'elemento con il bordo; durante un video, play/pausa |
+| Indietro, Home, Play/Pausa | Pagina precedente, home di Salotto, video |
+| Tastiera | Apre un campo: ciò che scrivi compare subito sul PC. *Invio* conferma, *Chiudi* lascia il testo |
+| Mouse | Acceso: trascina = cursore, tocca = clic, due dita = scorri. Resta acceso finché non lo spegni |
+| Vol−, Vol+ | Volume del PC |
 
-| Modo | Pannello | Superficie |
-|---|---|---|
-| Auto | Segue la pagina: Catalogo, Video, Testo o Pagina. Cambia dopo 0,7 s e avvisa con «Passato a…» e Annulla | Come il pannello scelto |
-| Trackpad | Clic destro, Scorri su, Scorri giù | Trascina = cursore, tocco = clic |
-| Frecce | Croce con OK, Cerca, Riprendi | Tocco = OK, scatto = freccia |
-| Media | Barra di avanzamento, −10, play, +10, schermo intero, sottotitoli, velocità, prossimo | Tocco = play/pausa, scatto = ±10 s o volume |
+Se l'elemento successivo è fuori schermo, Salotto porta in vista quello. Se in quella direzione non c'è altro, il bordo resta fermo e il telefono dà due colpetti. Con un video in riproduzione o a schermo intero le frecce vanno dritte al player: di solito destra e sinistra spostano di qualche secondo.
 
-Scelto un modo a mano, resta fisso finché non torni su Auto. Il pulsante Tastiera apre il campo di testo: ciò che scrivi compare subito nel PC.
-
-I controlli video usano il tag `<video>` della pagina. Se un sito non risponde (DRM, player proprio), il pulsante si disattiva: non finge di funzionare.
+La vibrazione si spegne da *Impostazioni, Vibrazione*. Serve un iPhone con iOS 18 o successivo; altrove non succede nulla. Lo zoom di un sito si cambia dalla scheda del sito.
 
 ## Gestione dei siti e Dominio dinamico
 
@@ -167,7 +167,7 @@ Per togliere un telefono: *Impostazioni, Telecomando e telefoni, Rimuovi*. Tabel
 | Il telefono mostra «Riconnessione…» | PC in sospensione o rete diversa | Risveglia il PC; controlla che siano sulla stessa rete |
 | Il PC non si risveglia | Wake-on-LAN non attivo | Cavo Ethernet, opzione nel BIOS, `npm run wol:apply` e un'app Wake-on-LAN sul telefono |
 | Il QR non compare | C'è già un telefono abbinato | Usa il pulsante QR nella barra della TV |
-| Un pulsante del video è grigio | Il sito non risponde a quel comando | Usa Frecce o Trackpad su quel sito |
+| Le frecce non seguono bene un sito | Il sito ha una navigazione sua | Attiva *Usa navigazione del sito* nella scheda del sito, oppure usa Mouse |
 
 </details>
 

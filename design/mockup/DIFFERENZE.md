@@ -4,10 +4,9 @@ I mockup `.dc.html` restano il riferimento. Dove l'implementazione si discosta:
 
 | Mockup | Differenza | Motivo |
 |---|---|---|
-| `Remoto.dc.html` | Nella riga di stato ci sono anche il pulsante impostazioni e, con un sito aperto, la pillola dello zoom (− 100% +) | Zoom per sito e accesso alle impostazioni esistevano già e servono |
-| `Remoto.dc.html` | La barra di avanzamento si può toccare per saltare a un punto | Comodo, costa nulla |
-| `Remoto.dc.html` | «Riprendi» invia OK alla pagina; «Cancella» invia tanti Backspace quanti sono i caratteri scritti da qui | Non esiste un modo affidabile di sapere cosa ci sia già nel campo della pagina |
-| `Remoto.dc.html` | Le scorciatoie ±10 s e volume da scatto sono attive in Media; in Frecce lo scatto sposta di un passo | Come da specifica |
+| `Remoto.dc.html` | Nel video lo spostamento lo decide il player (la freccia è il tasto vero): il prototipo simula 10 s | Come da specifica |
+| `Remoto.dc.html` | Il volume compare in un avviso sul telefono, non sulla TV | Esisteva già, e sulla TV coprirebbe il video |
+| `Trackpad.dc.html`, `Tastiera.dc.html` | Superati: il telecomando è una schermata sola e la tastiera è un foglio dal basso, come in `Remoto.dc.html` | Telecomando semplice |
 | `TVImpostazioni.dc.html` | Nell'intestazione c'è il pulsante «Modo compatto / Modo TV»; il pulsante «Aggiungi sito» è in cima all'elenco, non in fondo | Il modo compatto è richiesto; in cima si raggiunge con una sola freccia |
 | `TVSistema.dc.html` | «Aggiornamenti» mostra la versione e dice che Salotto non cerca aggiornamenti da solo | Salotto non contatta Internet (regola «solo locale») |
 | `TVSistema.dc.html` | «Uscita audio» elenca le uscite reali in una sezione Audio, con il volume | Serve per sceglierne una |

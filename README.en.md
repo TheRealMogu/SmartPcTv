@@ -26,10 +26,10 @@ A smart-TV style home screen for a Debian mini PC, driven from your phone as rem
 | Feature | Detail |
 |---|---|
 | TV home | Grid of your sites, clock, phone status, QR, settings, power |
-| Dynamic remote | The panel follows the page by itself: catalog, video, text, other |
-| Real trackpad | Relative cursor, tap = click, two fingers = scroll, right click |
-| Video controls | Position, ±10 seconds, play, full screen, subtitles, speed, next |
-| Sites | Add, rename, reorder, remove, per-site zoom, quick keys |
+| Simple remote | One large surface: swipe to move, tap for OK. Seven keys below |
+| Mouse | A switch: the surface becomes a trackpad (drag, tap, two fingers to scroll) |
+| Haptics | One tap per step and per OK, two at the edge (iPhone with iOS 18 or later) |
+| Sites | Add, rename, reorder, remove, per-site zoom |
 | Dynamic domain | Finds a site that changes address, starting from a signature |
 | TV-sized settings | Driven with arrows and OK, or with mouse and keyboard on the PC |
 | System | Sleep timer, audio output, suspend, quit, power off |
@@ -96,20 +96,20 @@ The QR code pops up by itself only when no phone is paired. It is always availab
 
 ## The remote
 
-![Remote: Auto, Trackpad, Arrows, Media](docs/img/telecomando.png)
+![Remote: surface, Mouse on, keyboard](docs/img/telecomando.png)
 
-From the top: status, site row, surface, panel, mode selector, fixed bar (Back, Home, Keyboard, Vol−, Vol+).
+| Gesture or key | What it does |
+|---|---|
+| Swipe on the surface | One step in that direction: the white ring moves between cards and buttons |
+| Tap the surface | OK: clicks the ringed element; during a video, play/pause |
+| Back, Home, Play/Pause | Previous page, Salotto home, video |
+| Keyboard | Opens a field: what you type appears on the PC at once. *Invio* confirms, *Chiudi* keeps the text |
+| Mouse | On: drag = cursor, tap = click, two fingers = scroll. Stays on until you turn it off |
+| Vol−, Vol+ | PC volume |
 
-| Mode | Panel | Surface |
-|---|---|---|
-| Auto | Follows the page: Catalog, Video, Text or Page. Switches after 0.7 s and shows "Switched to…" with Undo | Same as the chosen panel |
-| Trackpad | Right click, Scroll up, Scroll down | Drag = cursor, tap = click |
-| Arrows | D-pad with OK, Search, Resume | Tap = OK, flick = arrow |
-| Media | Progress bar, −10, play, +10, full screen, subtitles, speed, next | Tap = play/pause, flick = ±10 s or volume |
+If the next element is off screen, Salotto brings that element into view. If there is nothing further, the ring stays and the phone gives two taps. While a video is playing or full screen, arrows go straight to the player: left and right usually skip a few seconds.
 
-Once you pick a mode by hand it stays until you go back to Auto. The Keyboard button opens the text field: what you type appears on the PC at once.
-
-Video controls act on the page's `<video>` tag. When a site does not respond (DRM, custom player) the button is disabled instead of pretending to work.
+Haptics can be turned off in *Settings, Vibrazione*. They need an iPhone with iOS 18 or later; elsewhere nothing happens. Per-site zoom is in the site's own page.
 
 ## Managing sites and dynamic domain
 
@@ -157,7 +157,7 @@ To remove a phone: *Settings, Remote and phones, Remove*. Full table of checks i
 | The phone says "Reconnecting…" | PC suspended or different network | Wake the PC; check both are on the same network |
 | The PC does not wake up | Wake-on-LAN not enabled | Ethernet cable, BIOS option, `npm run wol:apply` and a Wake-on-LAN app on the phone |
 | The QR code does not show | A phone is already paired | Use the QR button in the TV bar |
-| A video button is grey | The site does not answer that command | Use Arrows or Trackpad on that site |
+| Arrows do not follow a site well | The site has its own navigation | Turn on *Usa navigazione del sito* in the site's page, or use Mouse |
 
 </details>
 

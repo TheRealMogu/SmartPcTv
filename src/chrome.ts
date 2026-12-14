@@ -228,12 +228,42 @@ export interface ProfileUser {
   ours: boolean;
 }
 
-function userDataDirs(args: string[]): string[] {
+/**
+ * Argomenti di un processo da /proc/<pid>/cmdline. Di norma sono separati da NUL, ma Chrome vero, appena partito,
+ * riscrive il proprio titolo: lì resta UNA sola stringa con gli argomenti separati da spazi (e quelli che ha
+ * aggiunto da sé). In quel caso `title` è la stringa intera e `args` la sua divisione a spazi.
+ */
+export function parseCmdline(text: string): { args: string[]; title: string | null } {
+  const parts = text.split("\0").filter(Boolean);
+  if (parts.length === 1 && / --?[a-z]/i.test(parts[0]!)) return { args: parts[0]!.split(" ").filter(Boolean), title: parts[0]! };
+  return { args: parts, title: null };
+}
+
+async function userDataDirs(cmd: { args: string[]; title: string | null }): Promise<string[]> {
   const dirs: string[] = [];
-  args.forEach((a, i) => {
-    if (a.startsWith("--user-data-dir=")) dirs.push(a.slice("--user-data-dir=".length));
-    else if (a === "--user-data-dir" && args[i + 1] !== undefined) dirs.push(args[i + 1]!);
-  });
+  if (cmd.title === null) {
+    cmd.args.forEach((a, i) => {
+      if (a.startsWith("--user-data-dir=")) dirs.push(a.slice("--user-data-dir=".length));
+      else if (a === "--user-data-dir" && cmd.args[i + 1] !== undefined) dirs.push(cmd.args[i + 1]!);
+    });
+    return dirs;
+  }
+  // Titolo riscritto: un percorso con spazi non si distingue dagli argomenti dopo. Vale il pezzo più lungo
+  // (fino al prossimo `--`) che esiste davvero sul disco; se nessuno esiste, il testo fino al primo spazio.
+  for (const m of cmd.title.matchAll(/ --user-data-dir[= ]/g)) {
+    const words = cmd.title.slice(m.index + m[0].length).split(/ --/, 1)[0]!.split(" ").slice(0, 40);
+    let dir = words[0]!;
+    if (isAbsolute(dir)) {
+      for (let n = words.length; n > 1; n--) {
+        const longer = words.slice(0, n).join(" ");
+        if (await lstat(longer).catch(() => null)) {
+          dir = longer;
+          break;
+        }
+      }
+    }
+    dirs.push(dir);
+  }
   return dirs;
 }
 
@@ -248,12 +278,12 @@ export async function profileUser(profile: string): Promise<ProfileUser | null> 
   if (!m || m[1] !== hostname()) return { pid: 0, args: null, ours: false };
   const pid = Number(m[2]);
   if (pid <= 1 || pid === process.pid || !(await pidAlive(pid))) return null;
-  const args = await readFile(`/proc/${pid}/cmdline`, "utf8").then((t) => t.split("\0").filter(Boolean), () => null);
-  if (!args) return { pid, args: null, ours: false };
-  const dirs = userDataDirs(args);
+  const cmd = await readFile(`/proc/${pid}/cmdline`, "utf8").then(parseCmdline, () => null);
+  if (!cmd) return { pid, args: null, ours: false };
+  const dirs = await userDataDirs(cmd);
   if (dirs.length === 0) return null; // pid riusato da un altro programma: il lock è vecchio
   const ours = dirs.length === 1 && isAbsolute(dirs[0]!) && (await realpath(dirs[0]!).catch(() => null)) === profile;
-  return { pid, args, ours };
+  return { pid, args: cmd.args, ours };
 }
 
 /** Il Chrome di una versione precedente di Salotto: profilo dedicato ma senza porta 0, quindi senza DevToolsActivePort. */

@@ -10,7 +10,7 @@ import { chmod, mkdtemp, mkdir, realpath, rm, stat, symlink, writeFile } from "n
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { ensureChrome, parseActivePort, prepareProfile, profileUser, quitChrome, resolveProfile, sameBrowser, verifyBrowser, watchChrome, type BrowserSite, type ChromeCheckError } from "../src/chrome.js";
+import { ensureChrome, parseActivePort, parseCmdline, prepareProfile, profileUser, quitChrome, resolveProfile, sameBrowser, verifyBrowser, watchChrome, type BrowserSite, type ChromeCheckError } from "../src/chrome.js";
 
 interface Fake { port: number; id: string; methods: string[]; closed: boolean; stop: () => Promise<void> }
 
@@ -201,6 +201,16 @@ async function holdProfile(profile: string, args: string[]): Promise<ChildProces
   await symlink(`${hostname()}-${child.pid}`, join(profile, "SingletonLock"));
   return child;
 }
+/**
+ * Come sopra, ma con il titolo riscritto come fa google-chrome-stable: in /proc/<pid>/cmdline c'è UNA sola stringa con gli
+ * argomenti separati da spazi, non da NUL. (`cat` senza argomenti resta in attesa e tiene vivo il processo.)
+ */
+async function holdProfileLikeChrome(profile: string, args: string[]): Promise<ChildProcess> {
+  const child = spawn("cat", [], { argv0: ["/opt/google/chrome/chrome", ...args, "about:blank"].join(" "), stdio: ["pipe", "ignore", "ignore"] });
+  await new Promise((r) => child.once("spawn", r));
+  await symlink(`${hostname()}-${child.pid}`, join(profile, "SingletonLock"));
+  return child;
+}
 const exited = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null;
 
 test("profilo: percorso esterno, relativo che esce o uguale alla cartella dati → rifiutato PRIMA di creare o cambiare permessi", async () => {
@@ -339,4 +349,57 @@ test("controllo continuo: parte anche se il primo tentativo fallisce, e il recup
     assert.equal(seen[0]?.[0], false, "primo tentativo fallito");
     assert.deepEqual(seen.at(-1), [true, null], "recuperato da solo");
   } finally { stop(); await c?.stop(); await t.done(); }
+});
+
+test("argomenti di un processo: separati da NUL, oppure una sola stringa con spazi (titolo riscritto da Chrome vero)", () => {
+  assert.deepEqual(parseCmdline("/x/chrome\0--user-data-dir=/a b\0--foo\0"), { args: ["/x/chrome", "--user-data-dir=/a b", "--foo"], title: null });
+  const t = "/x/chrome --user-data-dir=/a --remote-debugging-port=0 about:blank";
+  assert.deepEqual(parseCmdline(`${t}\0\0\0`), { args: t.split(" "), title: t });
+  assert.deepEqual(parseCmdline("/x/chrome\0"), { args: ["/x/chrome"], title: null });
+});
+
+test("google-chrome-stable: il profilo in uso si riconosce anche col titolo riscritto (una stringa con spazi)", { skip: process.platform === "linux" ? false : "solo Linux" }, async () => {
+  const t = await setup();
+  const mod = await import("../src/chrome.js");
+  let launched = 0;
+  const gone = (p: ChildProcess) => new Promise((r) => (exited(p) ? r(null) : p.once("exit", r)));
+  try {
+    for (const name of ["chrome-profile", "profilo con spazi"]) {
+      const dir = join(t.data, name);
+      await mkdir(dir, { recursive: true });
+      const real = await realpath(dir);
+      const site: BrowserSite = { ...t.site, profile: dir, budgetMs: 500 };
+      const lock = join(real, "SingletonLock");
+      // Nostro, porta 0, non verificabile: solo il messaggio, nessun secondo Chrome, file della porta non toccato.
+      const held = await holdProfileLikeChrome(real, [`--user-data-dir=${real}`, "--remote-debugging-port=0"]);
+      try {
+        const u = await profileUser(real);
+        assert.equal(u?.pid, held.pid, name);
+        assert.equal(u?.ours, true, name);
+        assert.equal(await ensureChrome(site, async () => void launched++, 2, 300), false);
+        assert.match(mod.lastChromeError ?? "", /Chiudi Chrome di Salotto e riavvia/);
+        assert.ok(!exited(held), "non toccato");
+      } finally { held.kill(); await gone(held); await rm(lock, { force: true }); }
+      // Altri profili (relativo, vicino di nome, due volte): in uso, ma mai considerati nostri.
+      for (const args of [["--user-data-dir=chrome-profile"], [`--user-data-dir=${real}-altro`], [`--user-data-dir=${real}`, "--user-data-dir=/altro"]]) {
+        const other = await holdProfileLikeChrome(real, args);
+        try { assert.deepEqual({ pid: other.pid, ours: false }, await profileUser(real).then((u) => ({ pid: u?.pid, ours: u?.ours })), args.join(" ")); }
+        finally { other.kill(); await gone(other); await rm(lock, { force: true }); }
+      }
+      // Versione precedente (porta fissa): si chiude con SIGTERM e si rilancia.
+      const old = await holdProfileLikeChrome(real, [`--user-data-dir=${real}`, "--remote-debugging-port=9222"]);
+      let c: Fake | undefined;
+      try {
+        assert.equal(await ensureChrome({ ...site, budgetMs: 1000 }, async () => { c = await startFake("nuovo-6666", real, 0); }, 5, 3000), true, mod.lastChromeError ?? "");
+        await gone(old);
+        assert.equal(old.signalCode, "SIGTERM");
+      } finally { old.kill(); await c?.stop(); }
+    }
+    // Un processo che non apre profili Chrome (pid riusato): il lock è vecchio. Vale anche per un Chrome senza --user-data-dir.
+    const real = await realpath(t.profile);
+    await rm(join(real, "SingletonLock"), { force: true });
+    const p = await holdProfileLikeChrome(real, ["--type=altro"]);
+    try { assert.equal(await profileUser(real), null); } finally { p.kill(); }
+    assert.equal(launched, 0);
+  } finally { await t.done(); }
 });

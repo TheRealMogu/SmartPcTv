@@ -41,13 +41,15 @@ interface Conn {
   /** Testo e tasti si eseguono uno dopo l'altro, nell'ordine in cui arrivano. */
   chain: Promise<void>;
   /** Pulsanti virtuali tenuti premuti (con il timer di sicurezza). */
-  pressed?: Map<Button, { timer: NodeJS.Timeout; since: number }>;
+  pressed?: Map<Button, { timer: NodeJS.Timeout; since: number; last: number }>;
 }
 
 /** Un pulsante virtuale tenuto premuto oltre questo tempo viene rilasciato da solo. */
 const BUTTON_SAFETY_MS = 20_000;
 /** Limite assoluto: anche un gesto attivo si rilascia dopo questo tempo. */
 const BUTTON_MAX_MS = 120_000;
+/** Pulsante giù e fermo da così tanto: un nuovo clic della stessa connessione vuol dire che il "su" si è perso. */
+const BUTTON_STUCK_MS = 2_000;
 
 export interface Running {
   app: FastifyInstance;
@@ -55,7 +57,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -409,6 +411,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   const held = new Map<Button, Set<Conn>>();
   const safetyMs = () => seed.buttonSafetyMs ?? BUTTON_SAFETY_MS;
   const maxMs = () => seed.buttonMaxMs ?? BUTTON_MAX_MS;
+  const stuckMs = () => seed.buttonStuckMs ?? BUTTON_STUCK_MS;
   const ptr = (f: () => void) => {
     try {
       f();
@@ -425,7 +428,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     const left = Math.max(0, since + maxMs() - Date.now());
     const timer = setTimeout(() => releaseButton(conn, b), Math.min(safetyMs(), left));
     timer.unref?.();
-    pressed.set(b, { timer, since });
+    pressed.set(b, { timer, since, last: Date.now() });
   }
   function pressButton(conn: Conn, b: Button): void {
     let owners = held.get(b);
@@ -476,6 +479,13 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
             else if (!buttonHeldByOther(conn, b)) ptr(() => pointer.up(b)); // nessuno lo tiene: innocuo
             reply({ type: "result", cmd: cmd.type, ok: true });
             return;
+          }
+          if (cmd.type === "click" || cmd.type === "dblclick") {
+            // Un "su" perso col socket ancora aperto: il pulsante di QUESTA connessione è giù e fermo da 2 s.
+            // Il nuovo clic lo rilascia prima (se lo tiene anche un altro telefono, il "su" vero non parte).
+            const b = "button" in cmd ? cmd.button : "left";
+            const own = conn.pressed?.get(b);
+            if (own && Date.now() - own.last >= stuckMs()) releaseButton(conn, b);
           }
           if ((cmd.type === "click" || cmd.type === "dblclick") && buttonHeld("button" in cmd ? cmd.button : "left")) {
             reply({ type: "result", cmd: cmd.type, ok: true }); // il pulsante è già premuto (da questo o da un altro telefono): un clic interferirebbe con il trascinamento

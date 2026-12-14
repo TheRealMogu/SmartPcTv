@@ -34,22 +34,24 @@ const freePort = () => new Promise<number>((res) => { const s = createServer().l
 let port = 0;
 let running: Awaited<ReturnType<typeof buildServer>>;
 let devices: InstanceType<typeof DeviceStore>;
+let base: Parameters<typeof buildServer>[0];
 
 before(async () => {
   port = await freePort();
   const store = new SiteStore(join(dir, "sites.json")); await store.load();
   const settings = new SettingsStore(join(dir, "settings.json")); await settings.load();
   devices = new DeviceStore(join(dir, "devices.json"), join(dir, "local.token")); await devices.load();
-  running = await buildServer({
+  base = {
     store, settings, devices, pairings: new PairingSessions(), tlds: new TldStore(join(dir, "tlds.txt"), async () => "# v\nCOM\n"),
     port, quit: async () => {}, iconDir: join(dir, "icons"), lan: () => null, buttonSafetyMs: 150, buttonMaxMs: 600,
-  });
+  };
+  running = await buildServer(base);
 });
 after(async () => { await running.close(); await rm(dir, { recursive: true, force: true }); });
 
-async function phone(): Promise<{ ws: WebSocket; id: string }> {
+async function phone(at = port): Promise<{ ws: WebSocket; id: string }> {
   const { device, token } = await devices.addPhone("Prova");
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Origin: `http://127.0.0.1:${port}` } });
+  const ws = new WebSocket(`ws://127.0.0.1:${at}/ws`, { headers: { Origin: `http://127.0.0.1:${at}` } });
   await new Promise<void>((res) => ws.on("open", () => res()));
   const ready = new Promise<void>((res) => ws.on("message", () => res()));
   ws.send(JSON.stringify({ type: "auth", token }));
@@ -180,4 +182,40 @@ test("un clic o doppio clic della stessa connessione mentre tiene premuto il pul
   send(a.ws, { type: "click", button: "left" }); // rilasciato: il clic torna a funzionare
   await until(() => calls.includes("click:left"));
   a.ws.close();
+});
+
+test("un 'su' perso col socket aperto: dopo il tempo senza movimenti un nuovo clic della stessa connessione rilascia e poi clicca", async () => {
+  // Server a parte: timer di sicurezza lungo (5 s), soglia "pulsante fermo" corta (200 ms al posto di 2 s).
+  const p2 = await freePort();
+  const srv = await buildServer({ ...base, port: p2, buttonSafetyMs: 5000, buttonMaxMs: 10000, buttonStuckMs: 200 });
+  calls.length = 0;
+  const a = await phone(p2);
+  const b = await phone(p2);
+  try {
+    send(a.ws, { type: "down", button: "left" });
+    await until(() => calls.includes("down:left"));
+    send(a.ws, { type: "click", button: "left" }); // subito: è un trascinamento, si ignora
+    await tick(120);
+    send(a.ws, { type: "move", dx: 1, dy: 0 }); // il gesto è vivo: il tempo riparte
+    await tick(120);
+    send(a.ws, { type: "click", button: "left" });
+    await tick(40);
+    assert.deepEqual(calls, ["down:left"], "movimento recente: clic ancora ignorato");
+    await tick(250); // fermo oltre la soglia, il "su" non è mai arrivato
+    send(a.ws, { type: "click", button: "left" });
+    await until(() => calls.includes("click:left"));
+    assert.deepEqual(calls, ["down:left", "up:left", "click:left"], "prima rilascia, poi clicca");
+    // Un altro telefono che tiene il pulsante: il rilascio della connessione ferma non lo lascia andare, il clic si ignora.
+    calls.length = 0;
+    send(b.ws, { type: "down", button: "left" });
+    send(a.ws, { type: "down", button: "left" });
+    await until(() => calls.includes("down:left"));
+    await tick(250);
+    send(b.ws, { type: "move", dx: 1, dy: 0 });
+    send(a.ws, { type: "dblclick" });
+    await tick(60);
+    assert.deepEqual(calls, ["down:left"]);
+    send(b.ws, { type: "up", button: "left" });
+    await until(() => calls.includes("up:left"));
+  } finally { a.ws.close(); b.ws.close(); await srv.close(); }
 });

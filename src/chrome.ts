@@ -258,6 +258,15 @@ export async function pressKey(name: string): Promise<void> {
   await cdp("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
 }
 
+/** Una lettera minuscola come tasto vero (scorciatoie dei player: k, j, l, f, c). Non è esposta al telefono. */
+export async function pressChar(ch: string): Promise<void> {
+  if (!/^[a-z]$/.test(ch)) throw new Error("tasto non ammesso");
+  const vk = ch.toUpperCase().charCodeAt(0);
+  const base = { key: ch, code: `Key${ch.toUpperCase()}`, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
+  await cdp("Input.dispatchKeyEvent", { ...base, type: "keyDown", text: ch });
+  await cdp("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+}
+
 /** Chiude il Chrome dedicato (porta 9222) in modo ordinato, così salva cookie e sessione. */
 export async function quitChrome(): Promise<void> {
   try {

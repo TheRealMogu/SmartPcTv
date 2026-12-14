@@ -57,7 +57,7 @@ export function linuxAudio(run: Run = realRun): AudioOutputs {
   };
 }
 
-export function linuxPower(run: Run = realRun): { can: (a: PowerAction) => Promise<string>; run: (a: PowerAction) => void } {
+export function linuxPower(run: Run = realRun, systemctl: typeof execFile = execFile): { can: (a: PowerAction) => Promise<string>; run: (a: PowerAction) => void } {
   return {
     async can(action) {
       const method = action === "suspend" ? "CanSuspend" : "CanPowerOff";
@@ -70,7 +70,7 @@ export function linuxPower(run: Run = realRun): { can: (a: PowerAction) => Promi
     },
     // systemctl come utente della sessione (polkit, niente sudo).
     run(action) {
-      execFile("systemctl", [action], (err) => {
+      systemctl("systemctl", [action], (err) => {
         if (err) console.error(`[power] systemctl ${action}: ${err.message}`);
       });
     },

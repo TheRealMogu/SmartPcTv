@@ -5,7 +5,15 @@ import { readFileSync, unlinkSync } from "node:fs";
 import { link, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-export const LOCK_FILE = join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), "salotto.lock");
+/**
+ * Dove sta il file di blocco. Su Linux è sempre `$XDG_RUNTIME_DIR` oppure `/tmp` (com'era prima del
+ * livello piattaforme): `TMPDIR` non conta, altrimenti due avvii con ambienti diversi avrebbero lock diversi.
+ */
+export function lockFilePath(env: NodeJS.ProcessEnv = process.env, plat: string = process.platform, tmp: string = tmpdir()): string {
+  return join(env.XDG_RUNTIME_DIR ?? (plat === "linux" ? "/tmp" : tmp), "salotto.lock");
+}
+
+export const LOCK_FILE = lockFilePath();
 
 /** Contenuto del lock: chi lo ha preso (pid), un codice casuale suo, e quando è partito quel processo (se il sistema lo dice). */
 export interface LockInfo {

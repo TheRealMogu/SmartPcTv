@@ -1,7 +1,7 @@
 import { CONFIG_DIR, PORT, LAUNCH_CHROME, SITES_FILE } from "./config.js";
-import { readFileSync, unlinkSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOCK_FILE, acquireLock } from "./instance.js";
+import { acquireLock } from "./instance.js";
 import { SiteStore } from "./sites.js";
 import { SettingsStore } from "./settings.js";
 import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
@@ -25,13 +25,7 @@ if (!lock.ok) {
   await fetch(`http://127.0.0.1:${PORT}/api/focus`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) }).catch(() => {});
   process.exit(0);
 }
-process.on("exit", () => {
-  try {
-    unlinkSync(LOCK_FILE);
-  } catch {
-    /* già tolto */
-  }
-});
+process.on("exit", () => lock.releaseSync()); // toglie il lock solo se è ancora nostro
 
 const store = new SiteStore();
 await store.load();

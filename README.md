@@ -1,106 +1,185 @@
 # Salotto
 
-Smart TV fai da te: una home stile Apple TV sul mini PC Debian (GNOME su Wayland), controllata dall'iPhone come trackpad e tastiera. I siti si aprono in un vero Chrome con un profilo dedicato, dove restano i tuoi adblocker. Tutto gira in locale.
+Una home da Smart TV sul mini PC Debian, comandata dal telefono come telecomando, trackpad e tastiera, con Chrome vero dietro.
 
-- `docs/SPEC.md`: specifica. `docs/ROADMAP.md`: idee per dopo la v1.
-- `design/mockup/`: mockup delle schermate.
+![Node 22](https://img.shields.io/badge/Node-22-5FA04E?logo=node.js&logoColor=white)
+![Licenza MIT](https://img.shields.io/badge/licenza-MIT-blue)
+![Linux](https://img.shields.io/badge/Linux-Debian%2013-A81D33?logo=debian&logoColor=white)
+
+![Home TV di Salotto](docs/img/home-tv.png)
+
+## In 30 secondi
+
+- **Cosa fa**: mostra sulla TV una home con i tuoi siti e li apre in Chrome a schermo intero.
+- **Come si usa**: il telefono è il telecomando. Un QR lo collega, poi basta l'icona sulla Home.
+- **Cosa serve**: un PC Linux (provato su Debian 13 con GNOME su Wayland), Node 22 e Google Chrome.
+- **Dove gira**: tutto in locale. Nessun account, nessun servizio esterno.
+
+## Indice
+
+[Funzioni](#funzioni) · [Come funziona](#come-funziona) · [Requisiti](#requisiti) · [Installazione](#installazione) · [Primo avvio](#primo-avvio-e-qr) · [Telecomando](#il-telecomando) · [Siti](#gestione-dei-siti-e-dominio-dinamico) · [Impostazioni](#impostazioni-sulla-tv) · [Sicurezza](#sicurezza) · [Problemi comuni](#problemi-comuni) · [Roadmap](#roadmap) · [Licenza](#licenza)
+
+## Funzioni
+
+| Funzione | Dettaglio |
+|---|---|
+| Home TV | Griglia dei siti, ora, stato del telefono, QR, impostazioni, alimentazione |
+| Telecomando dinamico | Il pannello cambia da solo secondo la pagina: catalogo, video, testo, altro |
+| Trackpad vero | Cursore relativo, tocco = clic, due dita = scorri, clic destro |
+| Controlli video | Posizione, ±10 secondi, play, schermo intero, sottotitoli, velocità, prossimo |
+| Siti | Aggiungi, rinomina, riordina, rimuovi, zoom per sito, tasti rapidi |
+| Dominio dinamico | Ritrova un sito che cambia indirizzo, partendo da una firma |
+| Impostazioni per la TV | Si usano con frecce e OK, oppure con mouse e tastiera sul PC |
+| Sistema | Timer di sospensione, uscita audio, sospendi, esci, spegni |
+
+![Impostazioni TV](docs/img/impostazioni-sistema.png)
+
+## Come funziona
+
+```mermaid
+flowchart LR
+  A[Telefono<br/>app web] -- Wi-Fi, WebSocket --> B[Server Node<br/>Salotto]
+  B -- DevTools --> C[Chrome<br/>profilo dedicato]
+  B -- uinput, wpctl, systemctl --> D[Linux<br/>Debian + GNOME]
+  C --> E[TV]
+  D --> E
+```
+
+Il telefono parla solo con il server Salotto. Il server legge la scheda attiva di Chrome e muove il cursore del sistema.
+
+## Requisiti
+
+| Cosa | Note |
+|---|---|
+| Sistema | Debian 13 con GNOME su Wayland (provato). Altre distribuzioni simili dovrebbero andare |
+| Node.js | 22 o successivo |
+| Browser | Google Chrome (`google-chrome-stable`) |
+| Mouse virtuale | `ydotool` e permesso su `/dev/uinput` |
+| Audio | PipeWire con `wpctl` |
+| Rete | PC e telefono sulla stessa rete locale |
 
 ## Installazione
 
-Prerequisiti, una volta sola (richiedono `sudo`, quindi li fai tu):
+```bash
+git clone https://github.com/TheRealMogu/SmartPcTv.git
+cd SmartPcTv
+npm ci
+./install.sh
+```
+
+<details>
+<summary>Dettagli dell'installazione</summary>
+
+I prerequisiti di sistema si installano una volta, con `sudo`, a mano:
 
 | Cosa | Perché |
 |---|---|
-| Node.js 22 o più (LTS), Google Chrome (`google-chrome-stable`) | il server e il browser |
-| `ydotool` da `trixie-backports`, servizio utente `systemctl --user enable --now ydotool.service` | muovere il cursore e cliccare su Wayland |
-| regola udev `uaccess` su `/dev/uinput` (`/etc/udev/rules.d/70-salotto-uinput.rules`) | `ydotoold` crea il dispositivo senza essere root. Nessun gruppo `input` |
-| `wpctl` (PipeWire) | volume |
+| Node.js 22, Google Chrome | il server e il browser |
+| `ydotool` da `trixie-backports` e `systemctl --user enable --now ydotool.service` | muovere il cursore su Wayland |
+| regola udev `uaccess` su `/dev/uinput` | `ydotoold` lavora senza essere root, senza gruppo `input` |
 
-Poi:
+`install.sh` mette Salotto nel menu delle applicazioni, crea il servizio utente `salotto.service` e l'avvio al login. Si può rilanciare dopo ogni aggiornamento.
 
-```
-./install.sh
-```
+Opzioni: `--no-autostart` salta l'avvio automatico, `--uninstall` toglie tutto e lascia i dati.
 
-Installa le dipendenze, mette **Salotto** nel menu delle applicazioni (e una copia sulla Scrivania, se c'è), crea il servizio utente `salotto.service` e l'avvio automatico al login. È ripetibile: puoi rilanciarlo dopo ogni aggiornamento. `./install.sh --no-autostart` salta l'avvio automatico, `./install.sh --uninstall` toglie tutto (i dati restano).
+Chrome usa solo il profilo dedicato `~/.config/salotto/chrome-profile`. Gli adblocker si installano lì, una volta. Il profilo personale non viene toccato.
 
-Gli adblocker li installi tu, una volta, nel Chrome dedicato (si apre da Salotto): lo store delle estensioni funziona normalmente e restano nel profilo `~/.config/salotto/chrome-profile`. Il tuo Chrome di tutti i giorni non viene toccato.
+</details>
 
-## Uso
+## Primo avvio e QR
 
-- **Avvio**: icona Salotto nel menu, oppure `npm run launch`, oppure `npm start` per vedere i messaggi nel terminale. Chrome si apre a schermo intero sulla home. Un secondo avvio non apre nulla di nuovo: porta in primo piano la home.
-- **Collegare l'iPhone**: al primo avvio la TV mostra da sola una finestra con un QR (valido 5 minuti). Inquadralo con la fotocamera, apri il link e scegli *Condividi → Aggiungi a Home*: da quel momento usi l'icona Salotto, che si ricollega da sola. Se il QR non va, scrivi l'indirizzo mostrato in Safari e inserisci il codice di 16 caratteri. Con un telefono già abbinato il QR non compare più da solo (la TV mostra solo "Telefono non collegato" se è spento). Un altro telefono si abbina da *Impostazioni → Dispositivi → Abbina un altro telefono*.
-- **Trackpad**: un dito muove il cursore, tocco = clic, due dita scorrono, tocco con due dita = clic destro, doppio tocco = doppio clic, doppio tocco e trascina = trascinamento. In basso: Indietro, Home, Tastiera, Vol−, Vol+. La sensibilità si regola in *Impostazioni → Trackpad*.
-- **Tasti rapidi e zoom**: sotto il selettore c'è una riga con i tuoi siti (stesso ordine della home); un tocco li apre e quello aperto è cerchiato. Con un sito aperto compaiono − e + per lo zoom (100–200 %), ricordato per sito e modificabile anche nella scheda del sito. *Impostazioni → Tasti rapidi* sceglie quali siti mostrare.
-- **Frecce**: il selettore *Trackpad | Frecce* mostra una croce con OK; il sito si naviga da elemento a elemento (bordo bianco), tenendo premuto si ripete. Per i siti con navigazione propria (player) si attiva *Usa navigazione del sito* nella scheda del sito: le frecce diventano tasti veri.
-- **Tastiera**: scrivi nel campo del telefono, il testo compare subito nella pagina; *Invia* preme Invio.
-- **Siti** (*Impostazioni → I miei siti*): aggiungi, rinomina, cambia indirizzo, trascina per riordinare, rimuovi. La home sulla TV si aggiorna subito. Le stesse schermate si aprono anche dal PC su `http://127.0.0.1:3000/app` (da questo computer l'abbinamento è automatico).
-- **Siti che cambiano dominio**: nel sito attiva *Dominio dinamico* e scrivi la **firma** (parole che compaiono nella pagina vera). Al clic Salotto verifica l'ultimo indirizzo, poi lo storico, gli indirizzi di riserva, le pagine di riferimento e infine prova tutte le estensioni dell'elenco IANA (DNS, poi connessione sulla porta 443, poi pagina e firma). Non apre mai un indirizzo se la firma non combacia. Indietro o Home dal telefono annullano la ricerca. In *Modifica sito → Indirizzi* vedi lo storico e puoi premere *Cerca ora*.
-- **Sfondo** (*Impostazioni → Sfondo*): tinte, oppure una foto dell'iPhone (ridimensionata e ricodificata sul telefono, senza posizione né altri metadati), con sfocatura e oscuramento. L'oscuramento non scende sotto il minimo che garantisce il contrasto 4.5:1 con il testo. L'anteprima si vede in tempo reale sulla TV.
-- **Barra della home TV**: a destra tre pulsanti tondi, nell'ordine **QR** (abbina un telefono: QR valido 5 minuti, si chiude con Esc o toccando fuori), **ingranaggio** (apre le impostazioni complete sul PC, `http://127.0.0.1:3000/app`, nella stessa scheda di Chrome: pulsante **Home** in alto per tornare, Esc indietro) e **alimentazione**. Hover o focus mostrano l'etichetta. Le impostazioni sul PC si usano con mouse e tastiera (siti, sfondo, sistema, dispositivi; riordino anche trascinando).
-- **Alimentazione**: dal pulsante sulla TV o da *Impostazioni → Sistema*. *Esci da Salotto* chiude solo l'applicazione (server e Chrome dedicato), il PC resta acceso. *Sospendi* e *Spegni il PC* chiedono conferma e usano `systemctl`.
-- **Tornare alla home dai siti**: pulsante Home sul telefono, pillola Home/Indietro che compare toccando il bordo alto dello schermo (anche nei video a schermo intero), oppure `npm run shortcut:apply` per la scorciatoia Ctrl+Alt+H.
+Al primo avvio la TV mostra un QR valido 5 minuti. Inquadralo con la fotocamera, apri il link e scegli *Condividi, Aggiungi a Home*.
+
+Il QR compare da solo solo se non c'è nessun telefono abbinato. Resta sempre raggiungibile dal pulsante QR nella barra in alto della TV. Il PC stesso ("Questo PC") non conta come telefono.
+
+## Il telecomando
+
+![Telecomando: Auto, Trackpad, Frecce, Media](docs/img/telecomando.png)
+
+Dall'alto: stato, riga dei siti, superficie, pannello, selettore dei modi, barra fissa (Indietro, Home, Tastiera, Vol−, Vol+).
+
+| Modo | Pannello | Superficie |
+|---|---|---|
+| Auto | Segue la pagina: Catalogo, Video, Testo o Pagina. Cambia dopo 0,7 s e avvisa con «Passato a…» e Annulla | Come il pannello scelto |
+| Trackpad | Clic destro, Scorri su, Scorri giù | Trascina = cursore, tocco = clic |
+| Frecce | Croce con OK, Cerca, Riprendi | Tocco = OK, scatto = freccia |
+| Media | Barra di avanzamento, −10, play, +10, schermo intero, sottotitoli, velocità, prossimo | Tocco = play/pausa, scatto = ±10 s o volume |
+
+Scelto un modo a mano, resta fisso finché non torni su Auto. Il pulsante Tastiera apre il campo di testo: ciò che scrivi compare subito nel PC.
+
+I controlli video usano il tag `<video>` della pagina. Se un sito non risponde (DRM, player proprio), il pulsante si disattiva: non finge di funzionare.
+
+## Gestione dei siti e Dominio dinamico
+
+I siti si gestiscono da *Impostazioni, I miei siti*, sul telefono o sul PC. Non ce n'è nessuno preimpostato.
+
+Con *Dominio dinamico* indichi una **firma**: parole che compaiono nella pagina vera. Se l'indirizzo cambia, Salotto prova l'ultimo valido, lo storico, gli indirizzi di riserva e le pagine di riferimento. Non apre mai un indirizzo la cui pagina non contiene la firma.
+
+## Impostazioni sulla TV
+
+La rotellina nella barra della Home apre le impostazioni a misura di TV. Sezioni: I miei siti, Sfondo, Telecomando e telefoni, Audio, Sistema.
+
+| Tasto | Azione |
+|---|---|
+| Frecce | Sposta il focus (sempre visibile) |
+| OK | Sceglie; tenuto premuto su un sito, lo riordina |
+| Indietro | Torna alla sezione, poi alla Home |
+
+C'è anche il modo Compatto, più denso, per lavorare dal PC.
 
 ## Sicurezza
 
-Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (mai su `0.0.0.0`). **Ogni richiesta e ogni WebSocket richiedono il token di un dispositivo abbinato**, anche dal PC, insieme ai controlli su `Host` e `Origin`. Ogni dispositivo ha il suo token: sul server resta solo l'impronta (`~/.config/salotto/devices.json`, permessi 0600). Il telefono lo ottiene col QR (codice valido 5 minuti e una volta sola, messo nel QR dopo il `#`, quindi non viaggia nelle richieste). Il PC ottiene da solo il token di "Questo PC" solo se la richiesta arriva da loopback con Host `127.0.0.1:<porta>`/`localhost:<porta>` e senza Origin estranea; pagine web esterne, DNS rebinding e indirizzi di rete locale non lo ricevono. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto.
+<details>
+<summary>Solo rete locale, token, cosa Salotto non fa</summary>
 
-**Togliere un telefono**: *Impostazioni → Dispositivi → Rimuovi*. **Ripartire da zero**: cancella `~/.config/salotto/devices.json` e `local.token` e riavvia Salotto (sulla TV ricompare il QR).
+- Il server ascolta su `127.0.0.1` e sull'indirizzo di rete locale, mai su `0.0.0.0`.
+- Ogni richiesta e ogni WebSocket richiedono il token di un dispositivo abbinato, anche dal PC. Si controllano anche `Host` e `Origin`.
+- Ogni dispositivo ha un suo token. Sul server resta solo l'impronta (`devices.json`, permessi 0600).
+- Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto.
 
-Gli script locali (`npm run home`, `npm run back`, `npm run send`, scorciatoia Ctrl+Alt+H) usano il token di "Questo PC" in `~/.config/salotto/local.token`.
+**Cosa non fa**: non apre porte verso Internet, non cambia il firewall né servizi di sistema, non raccoglie dati, non contatta server esterni (salvo i siti che apri tu e la ricerca dei domini dinamici). Il traffico in rete locale è HTTP, senza TLS: va bene su una rete di casa fidata.
 
-Altre difese: gli indirizzi dei siti sono solo `http(s)` senza credenziali (controllati alla creazione, alla modifica, alla lettura del file e a ogni apertura); la ricerca dei domini e le icone non possono raggiungere reti private (controllo sull'indirizzo a cui ci si collega, anche dopo i redirect); pagine con CSP restrittiva e intestazioni di sicurezza; i file in `~/.config/salotto/` sono 0600 (cartella 0700); il pulsante Home/Indietro delle pagine usa un canale a nome casuale che accetta solo due parole. Tabella completa dei controlli, con rischi residui, in [docs/SICUREZZA.md](docs/SICUREZZA.md).
+Per togliere un telefono: *Impostazioni, Telecomando e telefoni, Rimuovi*. Tabella completa dei controlli in [docs/SICUREZZA.md](docs/SICUREZZA.md).
 
-La connessione è HTTP in rete locale (niente HTTPS): va bene su una rete di casa fidata. Per lo stesso motivo il blocco dello schermo del telefono con Wake Lock può non essere disponibile: l'app prova comunque a tenere lo schermo acceso con un ripiego.
+</details>
 
-## Funzioni del sistema (facoltative, reversibili)
+## Problemi comuni
 
-Ognuna salva il valore di prima e lo rimette con `restore`.
+<details>
+<summary>Sintomo, causa, rimedio</summary>
 
-| Comando | Effetto |
-|---|---|
-| `npm run cursor:big` / `cursor:restore` | cursore grande (48) per vederlo dal divano |
-| `npm run shortcut:apply` / `shortcut:restore` | scorciatoia GNOME Ctrl+Alt+H per la home |
-| `npm run power:apply` / `power:restore` / `power:status` | niente blocco schermo al risveglio dalla sospensione |
-| `npm run wol:apply` / `wol:restore` / `wol:status` | Wake-on-LAN permanente (`magic`) sul profilo via cavo di NetworkManager |
+| Sintomo | Causa | Rimedio |
+|---|---|---|
+| `EBADENGINE` durante `npm ci` | Node più vecchio della 22 | Installa Node 22. Con `fnm`: `fnm install 22` e `fnm use 22`, senza cambiare il default |
+| Il cursore non si muove | `ydotoold` fermo o nessun permesso su `/dev/uinput` | `systemctl --user status ydotool`, poi controlla la regola udev |
+| Il telefono mostra «Riconnessione…» | PC in sospensione o rete diversa | Risveglia il PC; controlla che siano sulla stessa rete |
+| Il PC non si risveglia | Wake-on-LAN non attivo | Cavo Ethernet, opzione nel BIOS, `npm run wol:apply` e un'app Wake-on-LAN sul telefono |
+| Il QR non compare | C'è già un telefono abbinato | Usa il pulsante QR nella barra della TV |
+| Un pulsante del video è grigio | Il sito non risponde a quel comando | Usa Frecce o Trackpad su quel sito |
 
-**Sospendere e risvegliare**: dopo *Sospendi* il telefono mostra "Riconnessione…". Per risvegliare il PC serve Wake-on-LAN: una PWA non può inviare il pacchetto, quindi serve un'app Wake-on-LAN sul telefono o la funzione del router. *Impostazioni → Sistema* mostra indirizzo, MAC e broadcast da inserire (con *Copia*). Va aperta una volta prima di sospendere: l'app ricorda gli ultimi valori. Requisiti: cavo Ethernet, "Wake on LAN" attivo nel BIOS/UEFI, `npm run wol:apply` e poi riavvio (o ricollega il cavo) perché il valore valga.
+</details>
 
-**Login automatico** (solo se vuoi che dopo un riavvio il PC arrivi da solo alla home; non serve per la sospensione): in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<tuo utente>`. Richiede `sudo`, quindi non lo fa nessuno script. Chi ha accesso fisico al PC trova la sessione aperta.
+## Disinstallazione
 
-Se NetworkManager non gestisce la scheda, in alternativa un file `/etc/systemd/network/50-wol.link` con `[Match]` sul `MACAddress` e `[Link]` con `WakeOnLan=magic`.
+<details>
+<summary>Come togliere Salotto</summary>
 
-## Dati
-
-Tutto in `~/.config/salotto/`:
-
-- `sites.json`: i siti (con storico degli indirizzi per quelli dinamici), scrittura atomica.
-- `settings.json`: sensibilità e sfondo. `background.jpg`: foto di sfondo.
-- `devices.json` e `local.token`: dispositivi abbinati (solo impronte) e token di Questo PC. `icons/`: icone dei siti. `tlds.txt`: elenco IANA (aggiornato ogni 30 giorni).
-- `chrome-profile/`: profilo Chrome dedicato.
-
-Chrome parte sempre con `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non con quella del portachiavi GNOME, così i login restano validi qualunque sia lo stato del portachiavi. Contro: cifratura debole, non salvare nel profilo dedicato password che non vuoi esporre ad altri programmi del tuo utente.
-
-## Aggiornare
-
-```
-git pull
-npm ci            # versioni esatte da package-lock.json (serve Node 22)
-./install.sh
-systemctl --user restart salotto.service    # oppure Esci da Salotto e riaprilo dall'icona
+```bash
+./install.sh --uninstall
 ```
 
-## Variabili d'ambiente (prove e sviluppo)
+Toglie icona, avvio automatico e servizio. I dati restano in `~/.config/salotto/`: cancellali a mano per toglierli del tutto.
 
-| Variabile | Effetto |
-|---|---|
-| `SALOTTO_DIR` | cartella dati alternativa |
-| `SALOTTO_PORT` | porta del server (default 3000) |
-| `SALOTTO_NO_CHROME=1` | avvia solo il server |
-| `SALOTTO_CHROME` | eseguibile di Chrome (default `google-chrome-stable`) |
-| `SALOTTO_LAN_IP` | indirizzo di rete da usare per il QR, se ne trova uno sbagliato |
-| `SALOTTO_SEARCH_URL` | pagina di ricerca web per i domini dinamici (usa `{q}`) |
+</details>
 
-## Sviluppo
+## Altri documenti
 
-`npm run typecheck`, `npm test`. L'app del telefono è JavaScript semplice in `public/app/`, la home TV in `public/tv/`: nessun passaggio di build. Le icone della PWA si rigenerano con `npm run icons`.
+[docs/MANUALE.md](docs/MANUALE.md) (Wake-on-LAN, dati, variabili d'ambiente), [docs/SPEC.md](docs/SPEC.md), [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Roadmap
+
+Windows 11 e macOS sono allo studio, non ancora in sviluppo. L'analisi è in [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
+
+## Licenza
+
+MIT. Vedi [LICENSE](LICENSE). Per contribuire: [CONTRIBUTING.md](CONTRIBUTING.md).

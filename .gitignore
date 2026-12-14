@@ -2,3 +2,19 @@ node_modules/
 dist/
 *.log
 .env
+.env.*
+
+# Dati locali di Salotto: mai nel repository
+.config/
+chrome-profile/
+**/chrome-profile/
+devices.json
+local.token
+auth.json
+settings.json
+sites.json
+sites.json.rovinato
+background.jpg
+tlds.txt
+*.token
+.DS_Store

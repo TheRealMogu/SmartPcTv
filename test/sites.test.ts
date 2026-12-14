@@ -30,9 +30,19 @@ test("store: crea i siti di prova, scrive atomico, rilegge", async () => {
   assert.equal(JSON.parse(await readFile(file, "utf8"))[0].name, "Disney+");
 });
 
-test("store: rifiuta un file con formato errato", async () => {
+test("store: un file con formato errato non ferma l'avvio: copia .rovinato e siti iniziali", async () => {
   const dir = await mkdtemp(join(tmpdir(), "salotto-"));
   const file = join(dir, "sites.json");
-  await (await import("node:fs/promises")).writeFile(file, '{"a":1}');
-  await assert.rejects(new SiteStore(file).load(), /formato non valido/);
+  const fs = await import("node:fs/promises");
+  await fs.writeFile(file, '{"a":1}');
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    const s = new SiteStore(file);
+    await s.load();
+    assert.ok(s.list().length > 0);
+  } finally {
+    console.error = orig;
+  }
+  assert.equal(await fs.readFile(`${file}.rovinato`, "utf8"), '{"a":1}');
 });

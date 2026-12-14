@@ -48,3 +48,52 @@ test("storia: clone shallow o cartella che non è un repository = errore, mai 'o
     assert.equal(scanHistory(none).status, "error");
   } finally { await r.done(); await rm(sh, { recursive: true, force: true }); await rm(none, { recursive: true, force: true }); }
 });
+
+/** Un repository con un solo commit dei file dati; ritorna i riscontri della scansione. */
+async function scanFiles(files: Record<string, string>): Promise<string[]> {
+  const r = await repo();
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(join(r.dir, name, ".."), { recursive: true });
+      await writeFile(join(r.dir, name), text);
+    }
+    git(r.dir, "add", "."); git(r.dir, "commit", "-qm", "uno");
+    const res = scanHistory(r.dir);
+    assert.notEqual(res.status, "error", res.message);
+    return res.hits;
+  } finally { await r.done(); }
+}
+
+test("storia: righe aggiunte che cominciano con \"++\" (nel diff \"+++ …\") non sono intestazioni e si scansionano", async () => {
+  const hits = await scanFiles({ "src/a.ts": '++ b/test/secrets.test.ts\n++ nota\nconst ip = "192.168.7.21";\n', "src/z.ts": "const y = 2;\n" });
+  assert.ok(hits.some((h) => h.includes("src/a.ts: IP 192.168.7.21")), hits.join("\n"));
+});
+
+test("storia: indirizzi con lo schema in maiuscolo (HTTP://, Https://) si trovano", async () => {
+  const hits = await scanFiles({ "src/b.ts": 'const u = "HTTP://CASA-MIA.DUCKDNS.ORG/x";\nconst v = "Https://casa-mia.duckdns.org";\n' });
+  assert.equal(hits.filter((h) => h.includes("dominio casa-mia.duckdns.org")).length, 1, hits.join("\n"));
+});
+
+test("storia: segreti anche senza virgolette e con nomi come apiKey/api_key/token", async () => {
+  const cases = ["apiKey = FINTOapiKeyDiProva0123456789", "api_key: FINTOsegretoDiProva012345678", "token=FINTOtokenDiProva0123456789x", '"apiKey": "FINTOapiKeyDiProva0123456789"'];
+  for (const c of cases) {
+    const hits = await scanFiles({ "src/c.ts": `${c}\n` });
+    assert.equal(hits.length, 1, `${c}: ${hits.join("; ")}`);
+  }
+  // Codice normale: nessun falso allarme.
+  assert.deepEqual(await scanFiles({ "src/d.ts": 'const r = { token: randomBytes(12).toString("hex"), apiKey: process.env.SALOTTO_KEY };\n' }), []);
+});
+
+test("storia: www.apple.com ammesso solo nella riga DOCTYPE dei plist", async () => {
+  const apple = ["www", "apple", "com"].join("."); // costruito: nel sorgente di questa prova non compare
+  const doctype = `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://${apple}/DTDs/PropertyList-1.0.dtd">`;
+  assert.deepEqual(await scanFiles({ "install-macos.sh": `cat <<EOF\n${doctype}\nEOF\n` }), []);
+  const hits = await scanFiles({ "install-macos.sh": `${doctype}\n# vedi https://${apple}/it/\n`, "src/e.ts": `// ${doctype} https://${apple}/x\n` });
+  assert.equal(hits.filter((h) => h.includes(`dominio ${apple}`)).length, 2, hits.join("\n"));
+});
+
+test("storia: questo file di prova non è escluso per intero, solo i suoi vettori sono ammessi", async () => {
+  const other = ["192", "168", "7", "99"].join("."); // non è un vettore ammesso
+  const hits = await scanFiles({ "test/history-scan.test.ts": `const a = "192.168.7.20"; const b = "${other}";\n` });
+  assert.deepEqual(hits.map((h) => h.replace(/^\S+ /, "")), [`test/history-scan.test.ts: IP ${other}`]);
+});

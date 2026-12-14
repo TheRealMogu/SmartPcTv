@@ -28,10 +28,22 @@ export function scanHistory(cwd: string = process.cwd()): HistoryResult {
   const hits = new Set<string>();
   let commit = "?";
   let file = "";
+  // Intestazione di un file: da "diff --git" al primo "@@". Solo lì "+++ " è il nome del file; dentro le modifiche
+  // una riga aggiunta che comincia con "++" diventa "+++ …" ed è una riga come le altre, da scansionare.
+  let header = false;
   for (const line of log.out.split("\n")) {
-    if (line.startsWith("commit:")) commit = line.slice(7);
-    else if (line.startsWith("+++ ")) file = line.startsWith("+++ b/") ? line.slice(6) : "";
-    else if (line.startsWith("+") && file && !SELF.includes(file) && file !== "package-lock.json" && !/\.(png|jpg|ico|woff2?)$/.test(file)) {
+    if (line.startsWith("commit:")) {
+      // Nessuna riga d'intestazione o di modifica comincia così: è sempre l'inizio di un commit.
+      commit = line.slice(7);
+      file = "";
+      header = false;
+    } else if (line.startsWith("diff --git ")) {
+      header = true;
+      file = "";
+    } else if (header) {
+      if (line.startsWith("@@")) header = false;
+      else if (line.startsWith("+++ ")) file = line.startsWith("+++ b/") ? line.slice(6) : "";
+    } else if (line.startsWith("+") && file && !SELF.includes(file) && file !== "package-lock.json" && !/\.(png|jpg|ico|woff2?)$/.test(file)) {
       for (const h of [...scan(file, line), ...foreignDomains(file, line)]) hits.add(`${commit} ${h}`);
     }
   }

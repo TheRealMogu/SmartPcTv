@@ -80,6 +80,8 @@ async function connect() {
       $("phone-dot").classList.toggle("on", m.phoneConnected);
       $("phone-text").textContent = m.phoneConnected ? "Telefono collegato" : m.pairedPhones > 0 ? "Telefono non collegato" : "Nessun telefono abbinato";
       onState();
+    } else if (m.type === "notice") {
+      toast(m.message, m.ms);
     } else if (m.type === "result") {
       pending.get(m.cmd)?.(m);
       pending.delete(m.cmd);
@@ -413,12 +415,71 @@ async function paneSystem() {
   const list = h("div", { class: "list" },
     h("div", { class: "row" }, two("Timer di spegnimento", timer ? `Sospensione alle ${hhmm}` : "Mette il PC in sospensione, non lo spegne"), opts),
     nav(row({ "data-key": "audio", onclick: () => show("audio") }, two("Uscita audio", cur?.name ?? "Non disponibile"), h("span", { class: "v" }, "›")), "pane", L()),
-    nav(row({ "data-key": "upd", onclick: () => toast("Salotto non contatta Internet: aggiorna con git pull e ./install.sh", 6000) }, two("Aggiornamenti", "Salotto non cerca aggiornamenti da solo"), h("span", { class: "v" }, `Salotto ${info.version || ""}`.trim())), "pane", L()),
+    nav(row({ "data-key": "upd", onclick: openUpdate }, two("Aggiornamenti", "Cerca ora su origin. Salotto non cerca da solo"), h("span", { class: "v" }, `Salotto ${info.version || ""}`.trim())), "pane", L()),
     nav(row({ "data-key": "suspend", onclick: power("suspend", "Sospendere il PC?", "Il PC si addormenta. Lo riaccendi con Wake-on-LAN.", "Sospendi") }, two("Sospendi ora")), "pane", L()),
     nav(row({ "data-key": "quit", onclick: power("quit", "Uscire da Salotto?", "Si chiude l'applicazione. Il PC resta acceso.", "Esci") }, two("Esci da Salotto", "Il PC resta acceso")), "pane", L()),
     nav(row({ class: "row danger", "data-key": "off", onclick: power("poweroff", "Spegnere il PC?", "Per riaccenderlo serve il tasto fisico.", "Spegni", true) }, two("Spegni il PC", "Chiede conferma")), "pane", L()),
   );
   return [titleBar("Sistema"), list];
+}
+
+// -- Aggiornamenti: si cerca, si leggono i titoli, si conferma. I passi li esegue il server, qui si seguono.
+const STEP_MARK = { todo: "·", run: "…", ok: "✓", skip: "–", fail: "✕" };
+const STEP_WORD = { todo: "da fare", run: "in corso", ok: "fatto", skip: "non serve", fail: "non riuscito" };
+function openUpdate() {
+  const sheet = h("div", { class: "sheet upd", role: "dialog", "aria-label": "Aggiornamenti" });
+  let drawn = "";
+  let last = null;
+  let restarting = false;
+  const btn = (label, key, cls, onclick, ln) => nav(h("button", { class: `btn ${cls}`.trim(), type: "button", "data-key": key, onclick }, label), "modal", ln);
+
+  function paint(s) {
+    last = s;
+    const sig = JSON.stringify([s, restarting]);
+    if (sig === drawn) return;
+    drawn = sig;
+    const busy = restarting || ["checking", "applying", "restarting"].includes(s.phase);
+    const note =
+      restarting || s.phase === "restarting" ? "Salotto si riavvia. La TV riprende da sola."
+      : s.phase === "checking" ? "Cerco le novità…"
+      : s.phase === "ready" ? `Installare ${s.count === 1 ? "questa modifica" : `queste ${s.count} modifiche`}? Alla fine Salotto si riavvia.`
+      : s.phase === "uptodate" ? "Salotto è aggiornato."
+      : s.phase === "applying" ? "Aggiornamento in corso: non spegnere il PC."
+      : s.phase === "done" ? "Salotto è stato aggiornato."
+      : s.error;
+    const steps = h("div", { class: "steps" }, s.steps.map((x) => h("div", { class: `step ${x.state}` }, h("span", { class: "mark", role: "img", "aria-label": STEP_WORD[x.state] }, STEP_MARK[x.state]), h("div", { class: "grow" }, x.label, x.detail && x.detail !== s.error ? h("span", { class: "d" }, x.detail) : null))));
+    // Ogni titolo si raggiunge con le frecce: così l'elenco scorre anche dal telecomando.
+    const titles = s.phase === "ready" ? h("div", { class: "commits", "aria-label": "Modifiche nuove" }, s.commits.map((t, i) => nav(h("div", { tabindex: "0", class: "commit" }, t), "modal", i)), s.count > s.commits.length ? h("div", { class: "commit" }, `e altre ${s.count - s.commits.length}`) : null) : null;
+    const close = btn(s.phase === "ready" ? "Annulla" : "Chiudi", "upd-close", "", closeModal, 1000);
+    const ok = s.phase === "ready" ? btn("Aggiorna", "upd-ok", "primary", install, 1000) : s.phase === "failed" ? btn("Cerca di nuovo", "upd-again", "primary", search, 1000) : null;
+    sheet.replaceChildren(h("h3", null, "Aggiornamenti"), h("div", { class: "note" + (s.phase === "failed" ? " bad" : ""), role: "status" }, note), ...[titles, steps].filter(Boolean), h("div", { class: "acts" }, busy ? null : close, ok));
+    if (!modal.hidden) focusEl(busy ? null : close);
+  }
+  async function follow() {
+    while (document.contains(sheet)) {
+      try {
+        const s = await api("/api/update");
+        restarting = false;
+        paint(s);
+        if (!["checking", "applying", "restarting"].includes(s.phase)) return;
+      } catch {
+        // Durante il riavvio il server non risponde: si riprova finché torna.
+        if (last?.steps.find((x) => x.id === "riavvio")?.state === "run") { restarting = true; paint(last); }
+      }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  }
+  const post = async (path, json) => {
+    try {
+      paint(await api(path, { method: "POST", json }));
+    } catch (e) { toast(e.message, 5000); }
+    void follow();
+  };
+  const search = () => post("/api/update/check", {});
+  const install = () => post("/api/update", { confirm: true, target: last.target });
+
+  openModal(sheet);
+  api("/api/update").then((s) => (["checking", "applying", "restarting"].includes(s.phase) ? (paint(s), void follow()) : search()), (e) => { closeModal(); toast(e.message, 5000); });
 }
 
 drawNav();

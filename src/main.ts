@@ -9,6 +9,7 @@ import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
 import { goBack, goHome, quitChrome, watchChrome } from "./chrome.js";
+import { Updater } from "./update.js";
 import { startOverlay } from "./overlay.js";
 
 // Istanza unica: un secondo avvio non apre nulla, porta in primo piano quella che c'è.
@@ -38,6 +39,8 @@ const legacyCode = await takeLegacyAuth();
 const devices = new DeviceStore();
 await devices.load({ code: legacyCode, wasPaired: settings.legacyPaired() });
 const pairings = new PairingSessions();
+const updater = new Updater();
+await updater.load();
 console.log(`[sites] ${store.list().length} siti da ${SITES_FILE}`);
 
 let stopWatch = () => {};
@@ -56,7 +59,7 @@ const quit = async () => {
   process.exit(0);
 };
 
-running = await buildServer({ store, settings, devices, pairings, tlds, port: PORT, lan: lanInfo, quit });
+running = await buildServer({ store, settings, devices, pairings, tlds, updater, port: PORT, lan: lanInfo, quit });
 console.log(`[server] http://127.0.0.1:${PORT}/tv`);
 
 if (LAUNCH_CHROME) {

@@ -170,7 +170,7 @@ async function connect() {
     } else if (msg.type === "pairing-changed") {
       if (modalKind === "pairing") openPairing();
     } else if (msg.type === "notice") {
-      toast(msg.message);
+      toast(msg.message, msg.ms);
     } else if (msg.type === "error") {
       // Se la ricerca di un sito fallisce, dice anche cosa è stato provato.
       toast(msg.detail ? `${msg.message}. ${msg.detail}` : msg.message, msg.detail ? 9000 : 4000);

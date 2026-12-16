@@ -1,4 +1,6 @@
 node_modules/
+# Cartella di lavoro di Aggiorna (src/update.ts)
+.aggiornamento/
 dist/
 *.log
 .env

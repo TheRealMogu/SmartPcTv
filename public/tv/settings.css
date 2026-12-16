@@ -83,4 +83,13 @@ textarea { padding: calc(var(--fs) * .3) calc(var(--fs) * .6); min-height: calc(
 .sheet { background: var(--surface); border-radius: calc(var(--rad) * 1.3); padding: calc(var(--fs) * 1.2) calc(var(--fs) * 1.5); width: min(calc(var(--fs) * 28), 94%); max-height: 94%; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--fs) * .4); }
 .sheet h3 { margin: 0 0 4px; font-size: var(--fs-h); }
 .sheet .acts { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+.steps { display: flex; flex-direction: column; gap: calc(var(--fs) * .3); padding: 6px; font-size: calc(var(--fs) * .82); }
+.step { display: flex; gap: calc(var(--fs) * .5); }
+.step .mark { width: 1.2em; flex: none; text-align: center; font-weight: 700; }
+.step .d { display: block; font-size: var(--fs-s); color: var(--text-2); overflow-wrap: anywhere; }
+.step.todo, .step.skip { color: var(--text-2); }
+.step.ok .mark { color: var(--ok); } .step.fail .mark, .note.bad { color: var(--bad); }
+.note { overflow-wrap: anywhere; }
+.commits { flex: none; max-height: calc(var(--fs) * 9); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(var(--ring) * 2); padding: calc(var(--ring) * 2); }
+.commit { flex: none; padding: calc(var(--fs) * .3) calc(var(--fs) * .5); border-radius: calc(var(--rad) * .5); background: var(--raised); font-size: var(--fs-s); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

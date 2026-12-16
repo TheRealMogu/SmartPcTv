@@ -25,6 +25,8 @@ import { FailureLimiter, normalizeBackground } from "./settings.js";
 import { Opener, realResolverDeps } from "./opener.js";
 import type { TldStore } from "./tlds.js";
 import { registerSiteRoutes } from "./routes/sites.js";
+import { registerUpdateRoutes } from "./routes/update.js";
+import { Updater } from "./update.js";
 import { registerBackgroundRoutes, sanitizeBackground } from "./routes/background.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,7 +59,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; updater?: Updater; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -109,6 +111,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     cursorTimer = setTimeout(() => void setCursorHidden(true), 3000);
     cursorTimer.unref();
   };
+  const updater = seed.updater ?? new Updater();
   const limiter = seed.limiter ?? new FailureLimiter();
   const conns = new Set<Conn>();
   let chromeError: string | null = null;
@@ -361,6 +364,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
 
   registerSiteRoutes(app, ctx);
   registerBackgroundRoutes(app, ctx);
+  registerUpdateRoutes(app, updater);
 
   // --- WebSocket
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
@@ -376,6 +380,9 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       void seed.devices.touch(d.id).catch(() => {});
       ctx.pushState();
       if (d.kind === "phone") void readScreen();
+      // Appena riavviati dopo un aggiornamento: la TV, quando si ricollega, dice com'è andata.
+      const notice = d.kind === "pc" && conn.loopback ? updater.takeNotice() : null;
+      if (notice) send(ws, { type: "notice", message: notice, ms: 12_000 });
     };
     const authTimer: NodeJS.Timeout = setTimeout(() => ws.close(4401, "nessun codice"), 4000);
 

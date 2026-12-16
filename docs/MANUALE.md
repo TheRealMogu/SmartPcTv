@@ -86,6 +86,8 @@ Chrome parte sempre con `--password-store=basic`: cookie e password del profilo 
 
 ## Aggiornare
 
+Dalla TV: *Impostazioni → Sistema → Aggiornamenti* (passi e limiti nel README). A mano, per esempio se la TV non riparte dopo un aggiornamento:
+
 ```
 git pull
 npm ci            # versioni esatte da package-lock.json (serve Node 22)

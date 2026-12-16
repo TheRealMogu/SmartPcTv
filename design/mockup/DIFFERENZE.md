@@ -8,7 +8,7 @@ I mockup `.dc.html` restano il riferimento. Dove l'implementazione si discosta:
 | `Remoto.dc.html` | Il volume compare in un avviso sul telefono, non sulla TV | Esisteva già, e sulla TV coprirebbe il video |
 | `Trackpad.dc.html`, `Tastiera.dc.html` | Superati: il telecomando è una schermata sola e la tastiera è un foglio dal basso, come in `Remoto.dc.html` | Telecomando semplice |
 | `TVImpostazioni.dc.html` | Nell'intestazione c'è il pulsante «Modo compatto / Modo TV»; il pulsante «Aggiungi sito» è in cima all'elenco, non in fondo | Il modo compatto è richiesto; in cima si raggiunge con una sola freccia |
-| `TVSistema.dc.html` | «Aggiornamenti» mostra la versione e dice che Salotto non cerca aggiornamenti da solo | Salotto non contatta Internet (regola «solo locale») |
+| `TVSistema.dc.html` | «Aggiornamenti» mostra la versione, non «aggiornato»: la ricerca parte solo aprendo la voce. La finestra che si apre (titoli delle modifiche, sei passi, Annulla e Aggiorna) non ha un mockup suo | Salotto non contatta `origin` da solo |
 | `TVSistema.dc.html` | «Uscita audio» elenca le uscite reali in una sezione Audio, con il volume | Serve per sceglierne una |
 
 Le immagini in `docs/img/` per `home-tv`, `impostazioni-tv` e `impostazioni-sistema` sono generate dai mockup (con nomi dei siti sostituiti da nomi generici). `telecomando.png` è generato dall'implementazione, perché `Remoto.dc.html` è un prototipo che richiede il runtime dell'editor di design e non si può esportare da solo.

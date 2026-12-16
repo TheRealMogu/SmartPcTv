@@ -88,6 +88,12 @@ Chrome only uses the dedicated profile `~/.config/salotto/chrome-profile`. Insta
 
 </details>
 
+### Updating
+
+On the TV: *Settings, System, Updates* (*Impostazioni, Sistema, Aggiornamenti*). Salotto looks at `origin`, lists the new commits on the current branch and installs them (`git pull --ff-only`, plus `npm ci` if `package-lock.json` changed) only after you confirm, then restarts its service. It only works from the TV or the PC, never from a phone, and does not start if project files have local changes. If a step before the restart fails, the previous version stays in place.
+
+Updating runs the code hosted on GitHub: protect that account with two-factor authentication.
+
 ## First start and QR
 
 On first start the TV shows a QR code valid for 5 minutes. Scan it with the camera, open the link and choose *Share, Add to Home Screen*.
@@ -139,7 +145,7 @@ A Compact mode, denser, is available for working from the PC.
 - Each device has its own token. Only its fingerprint is stored (`devices.json`, mode 0600).
 - After too many wrong attempts the address is blocked for one minute.
 
-**What it does not do**: it opens no port towards the Internet, does not change the firewall or system services, collects no data and contacts no external server (apart from the sites you open and the dynamic-domain search). Local traffic is plain HTTP, without TLS: fine on a trusted home network.
+**What it does not do**: it opens no port towards the Internet, does not change the firewall or system services, collects no data and contacts no external server (apart from the sites you open, the dynamic-domain search and `origin` when you look for updates). Local traffic is plain HTTP, without TLS: fine on a trusted home network.
 
 To remove a phone: *Settings, Remote and phones, Remove*. Full table of checks in [docs/SICUREZZA.md](docs/SICUREZZA.md) (Italian).
 

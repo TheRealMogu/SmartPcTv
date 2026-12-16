@@ -88,7 +88,19 @@ Chrome usa solo il profilo dedicato `~/.config/salotto/chrome-profile`. Gli adbl
 
 ### Aggiornamento
 
-Passando a questa versione, prima di aggiornare ferma il servizio e chiudi il Chrome di Salotto:
+Sulla TV, con il telecomando o dal PC: *Impostazioni, Sistema, Aggiornamenti*. Salotto cerca su `origin` (il repository già configurato), mostra quante modifiche nuove ci sono sul branch attuale e i loro titoli, e parte solo dopo la conferma. Ogni passo compare sulla TV; alla fine il servizio si riavvia e la TV riprende da sola.
+
+- Vale solo per la TV e il PC: l'app del telefono non ha questa funzione e il server la rifiuta.
+- Non parte se nella cartella ci sono modifiche locali ai file del progetto, o commit che su `origin` mancano.
+- Le dipendenze si reinstallano solo se è cambiato `package-lock.json`, con il Node di sistema (`/usr/bin/node`, 22 o più).
+- Se un passo prima del riavvio fallisce, resta la versione di prima e la TV mostra l'errore.
+- Serve il servizio creato da `install.sh`. I file di avvio non vengono riscritti: se una versione nuova li cambia, rilancia `./install.sh`.
+
+L'aggiornamento esegue il codice che sta su GitHub: proteggi l'account con la verifica in due passaggi (2FA). Vedi [docs/SICUREZZA.md](docs/SICUREZZA.md).
+
+#### A mano, da una versione senza questo pulsante
+
+Prima di aggiornare ferma il servizio e chiudi il Chrome di Salotto:
 
 ```bash
 systemctl --user stop salotto.service
@@ -149,7 +161,7 @@ C'è anche il modo Compatto, più denso, per lavorare dal PC.
 - Ogni dispositivo ha un suo token. Sul server resta solo l'impronta (`devices.json`, permessi 0600).
 - Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto.
 
-**Cosa non fa**: non apre porte verso Internet, non cambia il firewall né servizi di sistema, non raccoglie dati, non contatta server esterni (salvo i siti che apri tu e la ricerca dei domini dinamici). Il traffico in rete locale è HTTP, senza TLS: va bene su una rete di casa fidata.
+**Cosa non fa**: non apre porte verso Internet, non cambia il firewall né servizi di sistema, non raccoglie dati, non contatta server esterni (salvo i siti che apri tu, la ricerca dei domini dinamici e `origin` quando cerchi gli aggiornamenti). Il traffico in rete locale è HTTP, senza TLS: va bene su una rete di casa fidata.
 
 Per togliere un telefono: *Impostazioni, Telecomando e telefoni, Rimuovi*. Tabella completa dei controlli in [docs/SICUREZZA.md](docs/SICUREZZA.md).
 

@@ -4,11 +4,11 @@ Nome provvisorio: **Salotto** (da confermare).
 
 ## 1. Obiettivo
 
-Mini PC Debian (GNOME su Wayland) collegato a un monitor/TV. Voglio usarlo come una smart TV dal divano:
+Un PC Linux (GNOME su Wayland) collegato a un monitor/TV, da usare come una smart TV dal divano:
 
 - Sul monitor: una home stile Apple TV con icone grandi, una per sito (Disney+, Netflix, ecc.).
-- Dall'iPhone 15 Pro: un trackpad a schermo intero più una tastiera, per muovere il cursore, cliccare, scrivere nelle ricerche.
-- I siti si aprono in **Google Chrome normale**, con un profilo dedicato dove ho già i miei 3 adblocker dallo store. Non si sostituisce il browser, lo si comanda da fuori.
+- Dal telefono: un trackpad a schermo intero più una tastiera, per muovere il cursore, cliccare, scrivere nelle ricerche.
+- I siti si aprono in **Google Chrome normale**, con un profilo dedicato dove restano gli adblocker installati dallo store. Non si sostituisce il browser, lo si comanda da fuori.
 - Tutto in locale, nulla pubblicato su internet.
 - Aggiungere, togliere, rinominare e riordinare i siti deve essere possibile da interfaccia (telefono o PC), senza toccare codice.
 
@@ -25,7 +25,7 @@ Claude Code deve **prima verificare e riportarmi**, senza installare nulla:
 1. Sessione grafica: X11 o Wayland (`echo $XDG_SESSION_TYPE`). Verificato: **Wayland** (GNOME). Il mouse si simula con `ydotool` (vedi 5.3).
 2. Versione di Node, percorso di Chrome (`google-chrome` o `google-chrome-stable`), server audio (PipeWire o PulseAudio).
 3. Dove si trova il profilo Chrome che uso oggi, per non romperlo.
-4. IP del mini PC in LAN e se ha già servizi sulle porte che vuoi usare.
+4. IP del PC in LAN e se ha già servizi sulle porte che vuoi usare.
 
 Poi mi propone il piano e aspetta il via.
 
@@ -60,7 +60,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
 - Si avvia con un profilo dedicato: `--user-data-dir=~/.config/salotto/chrome-profile`.
 - Gli adblocker li installo io a mano dallo store, una volta sola. Il programma **non** li gestisce e **non** usa modalità headless o flag che disattivano le estensioni.
 - Porta di debug solo locale: `--remote-debugging-port=0` (porta libera scelta dal sistema) con `--remote-debugging-address=127.0.0.1`. Con una porta fissa Chrome non scrive `DevToolsActivePort`; con la porta 0 sì, nel profilo dedicato: riga 1 la porta, riga 2 `/devtools/browser/<id>`. Salotto legge quel file e verifica che `/json/version` su quella porta dichiari lo stesso id.
-- Sempre `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non dipendono dal portachiavi GNOME. Senza, Chrome usa chiavi diverse a seconda che il portachiavi sia disponibile o no (sessione con login automatico, avvio da systemd, portachiavi bloccato) e i login già salvati diventano illeggibili, quindi "non restano". Compromesso: la cifratura non protegge da altri processi dello stesso utente. Accettabile su un mini PC da salotto.
+- Sempre `--password-store=basic`: cookie e password del profilo dedicato sono cifrati con una chiave fissa e non dipendono dal portachiavi GNOME. Senza, Chrome usa chiavi diverse a seconda che il portachiavi sia disponibile o no (sessione con login automatico, avvio da systemd, portachiavi bloccato) e i login già salvati diventano illeggibili, quindi "non restano". Compromesso: la cifratura non protegge da altri processi dello stesso utente. Accettabile su un PC da salotto.
 - Si avvia a schermo intero sulla home `/tv`.
 - Se Chrome è già aperto, il programma lo riusa; se è chiuso, lo rilancia.
 
@@ -136,7 +136,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 4. `referencePages[]`: scarica la pagina, estrai i link che combaciano con `domainPattern`, provali in parallelo.
 5. **Scoperta automatica**, in due moduli separati e sostituibili:
    - **Sondaggio dei domini**: prende il nome base e lo prova con **tutte le estensioni dell'elenco IANA**, non con una lista corta. Ogni candidato è `nome.estensione` (minuscolo) e deve combaciare con `domainPattern`. Tre fasi, ognuna restringe l'elenco della precedente:
-     1. **DNS** su tutti i candidati, in parallelo con concorrenza limitata (default 50 ricerche insieme, configurabile), timeout breve per ricerca. Si scartano i domini che non risolvono e quelli che risolvono a indirizzi privati, di loopback o link-local (il mini PC non deve mai essere indotto a collegarsi a macchine della LAN).
+     1. **DNS** su tutti i candidati, in parallelo con concorrenza limitata (default 50 ricerche insieme, configurabile), timeout breve per ricerca. Si scartano i domini che non risolvono e quelli che risolvono a indirizzi privati, di loopback o link-local (il PC non deve mai essere indotto a collegarsi a macchine della LAN).
      2. **Connessione TCP sulla porta 443** ai soli domini che hanno risolto, con timeout breve (default 1,5 s), in parallelo con concorrenza limitata. Si tiene solo chi accetta la connessione. Nessuna richiesta HTTP in questa fase.
      3. **Pagina e firma** solo sui domini che hanno risposto al TCP, massimo 20 richieste HTTP in parallelo: si scarica la pagina e si verifica la firma. Redirect seguiti al massimo 3 volte; il dominio finale deve ancora combaciare con `domainPattern`.
      Le fasi possono sovrapporsi (un dominio passa alla successiva appena ha superato la precedente), ma un dominio non salta mai una fase.
@@ -145,7 +145,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
    **Esito per passaggio.** Il risolutore restituisce, per ogni passo (ultimo indirizzo, indirizzo inserito, storico, riserva, pagine di riferimento, estensioni, ricerca web), `ok`, `ko` o `skip` (elenco vuoto o firma mancante: non è un errore) con il motivo. Quando la ricerca fallisce, TV e telefono mostrano: "Non trovo l'indirizzo di X. Provato: Ultimo indirizzo valido ko, Pagine di riferimento ko, …"; "Cerca ora" mostra lo stesso riepilogo. Lo schema predefinito accetta anche estensioni a due livelli (`co.uk`, `com.br`).
 
    **Elenco IANA delle estensioni**: `https://data.iana.org/TLD/tlds-alpha-by-domain.txt` (una estensione per riga, prima riga di commento con la versione, voci in maiuscolo, comprese quelle `XN--`).
-   - Scaricato dal mini PC e salvato in `~/.config/salotto/tlds.txt` (scrittura atomica). Mai scaricato a ogni clic: al primo avvio se manca, poi aggiornamento periodico (default ogni 30 giorni, controllando prima se la versione è cambiata).
+   - Scaricato dal PC e salvato in `~/.config/salotto/tlds.txt` (scrittura atomica). Mai scaricato a ogni clic: al primo avvio se manca, poi aggiornamento periodico (default ogni 30 giorni, controllando prima se la versione è cambiata).
    - Prima di sostituire la cache si valida il file (formato delle righe, numero minimo di voci). Se il download fallisce si tiene la copia in cache; se non c'è nemmeno quella si usa una lista corta di riserva, inclusa nel programma (`.com`, `.net`, `.org`, `.io`, `.to`, `.cc`, `.me`, `.one`, `.club`, `.top`, `.xyz`, `.it`, `.so`, `.tv`, e simili).
    - Ordine di prova nella scoperta: prima le estensioni degli indirizzi nello storico (più successi prima), poi le più comuni (file di configurazione con le priorità), poi tutte le altre. Così, se il tempo finisce, si perdono solo quelle più rare.
    - Estensioni che risolvono qualunque nome (wildcard DNS) o accettano qualunque connessione non sono un problema: conta la firma sulla pagina.
@@ -159,7 +159,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 - **Storico degli indirizzi** (`history[]`): per ogni sito dinamico si tiene l'elenco degli indirizzi che hanno funzionato, con `url`, `successes` (quante volte ha superato la verifica, firma compresa) e `lastSuccessAt` (data e ora dell'ultimo successo). Ogni risoluzione riuscita aumenta di uno `successes` dell'indirizzo usato e aggiorna la data; se l'indirizzo è nuovo, entra nell'elenco con 1. Un indirizzo che fallisce non viene cancellato, ma non conta come successo. L'elenco ha un tetto (default 20 voci): si scartano per prime quelle con meno successi e più vecchie. Si salva in `sites.json`, con scrittura atomica.
 - **Adattivo**: il sito ricorda sempre l'ultimo indirizzo valido (`lastGoodUrl`) e lo prova per primo. Lo storico decide l'ordine di tutti gli altri tentativi, quindi più un indirizzo ha funzionato, prima viene provato. Lo storico si vede e si può svuotare dalla sezione "Indirizzi" del sito.
 - Se il dominio è cambiato rispetto all'ultimo, notifica sulla TV per qualche secondo: "Indirizzo aggiornato: …".
-- Tutte le richieste di risoluzione partono dal mini PC, con timeout totale di 10 s (dal clic), massimo 20 richieste HTTP in parallelo (le ricerche DNS e le connessioni TCP hanno un limite a parte, vedi passo 5), `User-Agent` normale.
+- Tutte le richieste di risoluzione partono dal PC, con timeout totale di 10 s (dal clic), massimo 20 richieste HTTP in parallelo (le ricerche DNS e le connessioni TCP hanno un limite a parte, vedi passo 5), `User-Agent` normale.
 - Risultati in cache per 10 minuti, per non rifare la ricerca a ogni clic.
 - Se più candidati superano la firma, si apre il primo in ordine di priorità (5.6 punto 5); i candidati trovati dalla scoperta automatica hanno sempre la notifica "Indirizzo aggiornato: …" sulla TV.
 
@@ -182,7 +182,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 
 **Sospendi (dal telefono)**
 
-- Comando `suspend` su `/ws` e pulsante "Sospendi" nella schermata Sistema (6.3), con conferma ("Sospendere il mini PC?"). Il server esegue `systemctl suspend` come utente della sessione (senza `sudo`).
+- Comando `suspend` su `/ws` e pulsante "Sospendi" nella schermata Sistema (6.3), con conferma ("Sospendere il PC?"). Il server esegue `systemctl suspend` come utente della sessione (senza `sudo`).
 - Dopo la sospensione il telefono perde il collegamento ed entra in "Riconnessione…": è normale. Per riaccendere si usa Wake-on-LAN (sotto).
 
 **Sblocco automatico al risveglio** (reversibile)
@@ -190,7 +190,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 - `gsettings set org.gnome.desktop.screensaver lock-enabled false`: niente blocco schermo al risveglio.
 - Login automatico GDM: in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<utente>` (richiede `sudo`).
 - Uno script `scripts/power-setup.sh apply|restore|status` salva i valori attuali e li ripristina. I comandi esatti vengono mostrati e approvati prima di eseguirli.
-- Compromesso: chi ha accesso fisico alla macchina ha la sessione. Su un mini PC da salotto è accettabile.
+- Compromesso: chi ha accesso fisico alla macchina ha la sessione. Su un PC da salotto è accettabile.
 - Portachiavi: con il login automatico non viene sbloccato. Deciso: Chrome parte sempre con `--password-store=basic` (5.1), quindi i login non dipendono dal portachiavi.
 
 **Wake-on-LAN**
@@ -329,10 +329,10 @@ Ogni fase si chiude con una verifica che posso fare io.
 ## 10. Criteri di accettazione
 
 - Dal divano apro Disney+, cerco un titolo scrivendo col telefono e avvio il video senza toccare il PC.
-- I miei 3 adblocker sono attivi nel Chrome lanciato dal programma.
+- Gli adblocker installati nel profilo dedicato sono attivi nel Chrome lanciato dal programma.
 - Ritardo del cursore non fastidioso in LAN.
 - Aggiungo un sito dal telefono e compare subito sulla TV, con icona.
-- Dopo un riavvio del mini PC, tutto riparte da solo sulla home.
+- Dopo un riavvio del PC, tutto riparte da solo sulla home.
 - Nessuna porta raggiungibile da fuori la LAN, nessun accesso senza token.
 - Un sito a dominio dinamico, con il suo vecchio indirizzo non più valido, si apre comunque sul dominio giusto in meno di 10 s, e non apre mai un dominio la cui firma non combacia.
 - Lo sfondo scelto dal telefono compare subito in anteprima sulla TV, resta dopo il riavvio e il testo mantiene almeno 4.5:1 di contrasto.

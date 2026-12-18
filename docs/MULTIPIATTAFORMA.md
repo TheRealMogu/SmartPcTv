@@ -170,4 +170,4 @@ Regole dello strato:
 | Test | Nessuna macchina Windows o macOS è disponibile in questo ambiente: serve qualcuno che provi |
 | Manutenzione | Tre piattaforme triplicano i casi da verificare a ogni versione di Chrome |
 
-Fermarsi qui: si prosegue solo con il via libera di Luca.
+Il lavoro su Windows e macOS è fermo: resta sperimentale e non provato.

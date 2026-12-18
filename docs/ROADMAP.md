@@ -10,7 +10,7 @@ Non sono promesse: sono le cose che hanno più senso dopo che la v1 è in uso qu
 
 ## Accensione e rete
 
-- **Wake-on-LAN da un dispositivo sempre acceso.** Un Raspberry Pi o il router che invia il pacchetto magico e offre una paginetta raggiungibile dall'iPhone, così il PC si accende senza app dedicate.
+- **Wake-on-LAN da un dispositivo sempre acceso.** Un Raspberry Pi o il router che invia il pacchetto magico e offre una paginetta raggiungibile dal telefono, così il PC si accende senza app dedicate.
 - **HTTPS in rete locale.** Un certificato locale fidato (per esempio con `mkcert`) per avere Wake Lock vero sull'iPhone e togliere il ripiego.
 - **Rilevare il cambio di rete.** Aggiornare da soli QR e indirizzo se il router cambia l'IP (oggi si controlla ogni 30 secondi).
 

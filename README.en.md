@@ -15,7 +15,8 @@ A smart-TV style home screen on a PC connected to a monitor or TV, controlled fr
 - Shows a grid of your sites on the TV and opens them in full-screen Google Chrome.
 - Your phone becomes the remote (a web app you can add to the home screen): swipe to move, tap for OK.
 - A *Mouse* switch turns the surface into a trackpad; there is a keyboard too.
-- Manage sites from the phone or the PC: add, rename, reorder, per-site zoom.
+- Manage sites from the phone or the PC: add, rename, reorder.
+- Text readable from the couch: a higher starting zoom for every site, adjustable and remembered per domain.
 - *Dynamic domain*: finds a site again when its address changes, by checking a signature you choose.
 - Volume, audio output, suspend, shutdown and updates from the couch.
 - Everything stays local: no account, no external service.
@@ -87,7 +88,7 @@ The QR code appears by itself on the home whenever no phone is connected (after 
 | Swipe on the surface | One step in that direction: the white outline moves between tiles and buttons |
 | Tap the surface | OK; during a video, play/pause |
 | Back, Home, Play/Pause | Previous page, Salotto home, video |
-| Keyboard | What you type appears on the PC right away; *Invio* (Enter) confirms |
+| Keyboard | What you type appears on the PC right away; *Invio* (Enter) confirms. With a site open, the same panel has a *Zoom* row (− and +) |
 | Two fingers | Scroll the page right away, even with Mouse off |
 | Mouse | On: drag = cursor, tap = click |
 | Vol−, Vol+ | PC volume |
@@ -100,7 +101,7 @@ Settings open from the gear on the home: use them with the remote, or with mouse
 
 - *I miei siti* (my sites): add, edit, reorder, zoom, dynamic domain.
 - *Telecomando e telefoni* (remote and phones): pair or remove a phone.
-- *Sistema* (system): sleep timer, audio output, updates, quit Salotto, suspend, shut down.
+- *Sistema* (system): sleep timer, starting zoom for sites and reset of per-site zoom, audio output, updates, quit Salotto, suspend, shut down.
 
 Details, optional extras (large cursor, keyboard shortcut, Wake-on-LAN) and data files: [docs/MANUALE.md](docs/MANUALE.md) (Italian).
 

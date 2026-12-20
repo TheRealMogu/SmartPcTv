@@ -15,7 +15,8 @@ Una home in stile smart TV su un PC collegato a un monitor o a una TV, comandata
 - Mostra sulla TV una griglia con i tuoi siti e li apre in Google Chrome a schermo intero.
 - Il telefono diventa il telecomando (app web, installabile sulla schermata Home): scorri per spostarti, tocca per OK.
 - Un interruttore *Mouse* trasforma la superficie in trackpad; c'è anche la tastiera.
-- Gestione dei siti dal telefono o dal PC: aggiungi, rinomina, riordina, zoom per sito.
+- Gestione dei siti dal telefono o dal PC: aggiungi, rinomina, riordina.
+- Testo leggibile dal divano: zoom di partenza più alto per tutti i siti, regolabile e ricordato per dominio.
 - *Dominio dinamico*: ritrova un sito che cambia indirizzo, verificando una firma che scegli tu.
 - Volume, uscita audio, sospensione, spegnimento e aggiornamento dal divano.
 - Tutto in locale: nessun account, nessun servizio esterno.
@@ -87,7 +88,7 @@ Il QR compare da solo sulla home quando nessun telefono è collegato (dopo un ri
 | Scorri sulla superficie | Un passo nella direzione: il bordo bianco si sposta tra schede e pulsanti |
 | Tocca la superficie | OK; durante un video, play/pausa |
 | Indietro, Home, Play/Pausa | Pagina precedente, home di Salotto, video |
-| Tastiera | Ciò che scrivi compare subito sul PC; *Invio* conferma |
+| Tastiera | Ciò che scrivi compare subito sul PC; *Invio* conferma. Con un sito aperto, nello stesso pannello c'è la riga *Zoom* (− e +) |
 | Due dita | Scorrono la pagina, subito, anche con Mouse spento |
 | Mouse | Acceso: trascina = cursore, tocca = clic |
 | Vol−, Vol+ | Volume del PC |
@@ -100,7 +101,7 @@ Le impostazioni si aprono dalla rotellina sulla home: si usano con il telecomand
 
 - *I miei siti*: aggiungi, modifica, riordina, zoom, *Dominio dinamico*.
 - *Telecomando e telefoni*: abbina o rimuovi un telefono.
-- *Sistema*: timer di sospensione, uscita audio, aggiornamenti, *Esci da Salotto*, sospendi, spegni.
+- *Sistema*: timer di sospensione, zoom di partenza dei siti e azzeramento degli zoom per sito, uscita audio, aggiornamenti, *Esci da Salotto*, sospendi, spegni.
 
 Dettagli, funzioni facoltative (cursore grande, scorciatoia da tastiera, Wake-on-LAN) e file di dati: [docs/MANUALE.md](docs/MANUALE.md).
 

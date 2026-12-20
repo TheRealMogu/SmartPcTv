@@ -4,7 +4,10 @@ import type { Context } from "../context.js";
 import { fetchIcon, iconPathFor, removeIcon } from "../icons.js";
 import { summarizeSteps } from "../resolver.js";
 import { normalizeUrl, type Site } from "../sites.js";
-import { normalizeZoom, ZOOMS } from "../zoomlevels.js";
+import { ZOOMS, zoomKey } from "../zoomlevels.js";
+
+/** Dominio a cui si riferisce lo zoom del sito: quello trovato per ultimo o quello scritto. */
+const siteZoomKey = (s: Site) => zoomKey(s.lastGoodUrl ?? s.url);
 
 type Body = Record<string, unknown>;
 
@@ -27,10 +30,8 @@ function parseSite(b: Body, partial: boolean): { error: string } | { patch: Part
   }
   if (b.dynamic !== undefined) patch.dynamic = b.dynamic === true;
   if (b.useSiteNav !== undefined) patch.useSiteNav = b.useSiteNav === true ? true : undefined;
-  if (b.zoom !== undefined) {
-    if (typeof b.zoom !== "number" || !(ZOOMS as readonly number[]).includes(b.zoom)) return { error: "Zoom non valido" };
-    patch.zoom = b.zoom === 100 ? undefined : b.zoom;
-  }
+  // Lo zoom non sta nella scheda: vale per il dominio del sito (vedi la rotta PUT).
+  if (b.zoom !== undefined && (typeof b.zoom !== "number" || !(ZOOMS as readonly number[]).includes(b.zoom))) return { error: "Zoom non valido" };
   if (b.domainPattern !== undefined) {
     const p = str(b.domainPattern, 200) ?? "";
     try {
@@ -60,7 +61,7 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
     iconUrl: store.views().find((v) => v.id === s.id)?.iconUrl ?? null,
     dynamic: !!s.dynamic,
     useSiteNav: !!s.useSiteNav,
-    zoom: normalizeZoom(s.zoom),
+    zoom: ctx.settings.zoomFor(siteZoomKey(s)),
     domainPattern: s.domainPattern ?? "",
     signature: s.signature ?? "",
     fallbackUrls: s.fallbackUrls ?? [],
@@ -98,11 +99,14 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
   });
 
   app.post("/api/sites", async (req, reply) => {
-    const parsed = parseSite((req.body ?? {}) as Body, false);
+    const b = (req.body ?? {}) as Body;
+    const parsed = parseSite(b, false);
     if ("error" in parsed) return reply.code(400).send({ ok: false, error: parsed.error });
     const p = parsed.patch as Pick<Site, "name" | "url"> & Partial<Site>;
     if (p.dynamic && !p.signature) return reply.code(400).send({ ok: false, error: "Un sito a dominio dinamico ha bisogno di una firma" });
     const s = await store.add(p);
+    const key = siteZoomKey(s);
+    if (typeof b.zoom === "number" && key) await ctx.settings.setSiteZoom(key, b.zoom);
     loadIcon(s);
     changed();
     return reply.code(201).send(detail(s));
@@ -111,13 +115,19 @@ export function registerSiteRoutes(app: FastifyInstance, ctx: Context): void {
   app.put<{ Params: { id: string } }>("/api/sites/:id", async (req, reply) => {
     const cur = store.get(req.params.id);
     if (!cur) return reply.code(404).send({ ok: false, error: "Sito non trovato" });
-    const parsed = parseSite((req.body ?? {}) as Body, true);
+    const b = (req.body ?? {}) as Body;
+    const parsed = parseSite(b, true);
     if ("error" in parsed) return reply.code(400).send({ ok: false, error: parsed.error });
     const next = { ...cur, ...parsed.patch };
     if (next.dynamic && !next.signature) return reply.code(400).send({ ok: false, error: "Un sito a dominio dinamico ha bisogno di una firma" });
     const urlChanged = parsed.patch.url !== undefined && parsed.patch.url !== cur.url;
     if (urlChanged) Object.assign(parsed.patch, { lastGoodUrl: undefined });
     const s = (await store.update(cur.id, parsed.patch))!;
+    const key = siteZoomKey(s);
+    if (typeof b.zoom === "number" && key) {
+      await ctx.settings.setSiteZoom(key, b.zoom);
+      if (ctx.currentSite()?.id === s.id) await ctx.refreshZoom();
+    }
     ctx.forget(cur.id);
     if (urlChanged) loadIcon(s);
     changed();

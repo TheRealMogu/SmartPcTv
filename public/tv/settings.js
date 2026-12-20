@@ -411,9 +411,19 @@ async function paneSystem() {
   const hhmm = timer ? new Date(timer.endsAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : null;
   const opts = h("div", { class: "opts" }, ...[[0, "Off"], [30, "30 min"], [60, "60 min"], [90, "90 min"]].map(([v, l]) => nav(h("button", { class: "opt" + (mins === v ? " sel" : ""), type: "button", "data-key": `timer:${v}`, onclick: async () => { await api("/api/system/timer", { method: "POST", json: { minutes: v } }).catch((e) => toast(e.message)); toast(v ? `Sospensione tra ${v} minuti` : "Timer spento"); void show("sistema", `timer:${v}`); } }, l), "pane", line)));
   line++;
+  // Zoom delle pagine: livello di partenza per tutti i siti; quelli regolati dal telefono si ricordano per dominio.
+  const zooms = state?.zoom ?? { start: 150, sites: 0 };
+  const zoomStart = stepper("Zoom di partenza dei siti", zooms.start, "%", (v) => api("/api/settings", { method: "PUT", json: { zoomStart: v } }).then(() => show("sistema", v > zooms.start ? "zoom+" : "zoom-"), (e) => toast(e.message)), "zoom", 100, 200, 25);
+  const resetZooms = async () => {
+    if (!(await confirmBox("Azzerare lo zoom dei siti?", `Tutti i siti tornano al livello di partenza (${zooms.start}%). Login e sessioni non cambiano.`, "Azzera"))) return;
+    await api("/api/settings/zoom-reset", { method: "POST" }).then(() => toast("Zoom dei siti azzerati"), (e) => toast(e.message));
+    void show("sistema", "zoom-reset");
+  };
   const power = (action, title, text, ok, danger) => async () => { if (await confirmBox(title, text, ok, danger)) { await api(`/api/system/${action}`, { method: "POST" }).catch((e) => toast(e.message)); toast(action === "quit" ? "Salotto si chiude" : action === "suspend" ? "Il PC va a riposo" : "Il PC si spegne", 4000); } };
   const list = h("div", { class: "list" },
     h("div", { class: "row" }, two("Timer di spegnimento", timer ? `Sospensione alle ${hhmm}` : "Mette il PC in sospensione, non lo spegne"), opts),
+    zoomStart,
+    nav(row({ "data-key": "zoom-reset", onclick: resetZooms }, two("Azzera lo zoom dei siti", zooms.sites ? `${zooms.sites === 1 ? "1 sito ha" : `${zooms.sites} siti hanno`} uno zoom proprio` : "Nessun sito ha uno zoom proprio"), h("span", { class: "v" }, "›")), "pane", L()),
     nav(row({ "data-key": "audio", onclick: () => show("audio") }, two("Uscita audio", cur?.name ?? "Non disponibile"), h("span", { class: "v" }, "›")), "pane", L()),
     nav(row({ "data-key": "upd", onclick: openUpdate }, two("Aggiornamenti", "Cerca ora su origin. Salotto non cerca da solo"), h("span", { class: "v" }, `Salotto ${info.version || ""}`.trim())), "pane", L()),
     nav(row({ "data-key": "suspend", onclick: power("suspend", "Sospendere il PC?", "Il PC si addormenta. Lo riaccendi con Wake-on-LAN.", "Sospendi") }, two("Sospendi ora")), "pane", L()),

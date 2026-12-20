@@ -22,6 +22,7 @@ import { SleepTimer, parseMinutes } from "./sleeptimer.js";
 import { listSinks, setDefaultSink } from "./audio.js";
 import { readFileSync } from "node:fs";
 import { FailureLimiter, normalizeBackground } from "./settings.js";
+import { ZOOMS } from "./zoomlevels.js";
 import { Opener, realResolverDeps } from "./opener.js";
 import type { TldStore } from "./tlds.js";
 import { registerSiteRoutes } from "./routes/sites.js";
@@ -137,13 +138,14 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   const qrReadyAt = () => (seed.devices.phones().length > 0 ? startedAt + qrGraceMs : startedAt);
   if (qrGraceMs > 0) setTimeout(() => ctx.pushState(), qrGraceMs + 50).unref?.();
   const opener =
-    seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") });
+    seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") }, undefined, undefined, seed.settings);
   const ctx: Context = {
     ...seed,
     resolve: (site) => opener.resolve(site),
     forget: (id) => opener.forget(id),
     leaveSite: () => opener.leaveSite(),
     currentSite: () => opener.current(),
+    refreshZoom: () => opener.refreshZoom(),
     broadcast: (msg, to) => {
       for (const c of conns) {
         if (!c.authed) continue;
@@ -165,6 +167,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         screenWidth,
         currentSiteId: opener.current()?.id ?? null,
         currentZoom: opener.currentZoom(),
+        zoom: { start: s.zoom.start, sites: Object.keys(s.zoom.sites).length },
         background: s.background,
         address: l ? `${l.ip}:${port}` : null,
         sleepTimer: sleepTimer.view(),
@@ -363,9 +366,21 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   app.post("/api/system/quit", power("quit"));
 
   app.get("/api/settings", async () => seed.settings.get());
-  app.put("/api/settings", async (req) => {
+  app.put("/api/settings", async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background) });
+    if (body.zoomStart !== undefined && !(ZOOMS as readonly unknown[]).includes(body.zoomStart)) return reply.code(400).send({ ok: false, error: "Zoom non valido" });
+    let next = await seed.settings.update({ sensitivity: body.sensitivity, background: sanitizeBackground(body.background) });
+    if (body.zoomStart !== undefined) {
+      next = await seed.settings.setStartZoom(body.zoomStart);
+      await ctx.refreshZoom();
+    }
+    ctx.pushState();
+    return next;
+  });
+  /** Tutti i domini tornano al livello di partenza. */
+  app.post("/api/settings/zoom-reset", async () => {
+    const next = await seed.settings.resetSiteZooms();
+    await ctx.refreshZoom();
     ctx.pushState();
     return next;
   });

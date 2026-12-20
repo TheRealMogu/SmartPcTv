@@ -4,7 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyZoom, normalizeZoom, stepZoom, ZOOMS } from "../src/zoom.js";
-import { Opener } from "../src/opener.js";
+import { memoryZoomPrefs, Opener, type ZoomPrefs } from "../src/opener.js";
+import { zoomKey } from "../src/zoomlevels.js";
+import { TV_URL } from "../src/config.js";
 import { SiteStore } from "../src/sites.js";
 
 test("livelli di zoom: solo quelli offerti, il resto vale 100", () => {
@@ -60,55 +62,72 @@ test("applyZoom: un valore non valido vale 100; finestra illeggibile non cambia 
   assert.equal(b.calls.some((c) => c[0] === "Emulation.setDeviceMetricsOverride"), false);
 });
 
-async function withOpener(fn: (o: { opener: Opener; store: SiteStore; zooms: number[]; changes: number[]; ids: string[] }) => Promise<void>) {
+async function withOpener(fn: (o: { opener: Opener; store: SiteStore; zooms: number[]; changes: number[]; ids: string[]; prefs: ZoomPrefs; page: { url: string | null } }) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "salotto-zoom-"));
   try {
     const store = new SiteStore(join(dir, "sites.json"));
     await store.load();
     const zooms: number[] = [];
     const changes: number[] = [];
+    const prefs = memoryZoomPrefs(150);
+    const page: { url: string | null } = { url: null };
     const opener = new Opener(
       store,
       { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] },
       { notice() {} },
-      async () => {},
+      async (u) => void (page.url = u),
       async (p) => void zooms.push(p),
+      prefs,
+      async () => page.url,
     );
     opener.onChanged = () => changes.push(changes.length);
-    await fn({ opener, store, zooms, changes, ids: store.list().map((s) => s.id) });
+    await fn({ opener, store, zooms, changes, ids: store.list().map((s) => s.id), prefs, page });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-test("opener: lo zoom del sito si applica all'apertura e torna 100 sulla home", () =>
-  withOpener(async ({ opener, store, zooms, ids }) => {
-    await store.update(ids[0]!, { zoom: 150 });
+test("opener: all'apertura vale lo zoom del dominio (o quello di partenza) e sulla home torna 100", () =>
+  withOpener(async ({ opener, store, zooms, ids, prefs }) => {
+    await prefs.setSiteZoom(zoomKey(store.get(ids[0]!)!.url)!, 200);
     await opener.open(store.get(ids[0]!)!);
-    assert.deepEqual(zooms, [150]);
-    assert.equal(opener.currentZoom(), 150);
-    // Un altro sito a 100% non eredita quello del precedente.
+    assert.deepEqual(zooms, [200]);
+    assert.equal(opener.currentZoom(), 200);
+    // Un altro dominio non eredita quello del precedente: livello di partenza.
     await opener.open(store.get(ids[1]!)!);
-    assert.deepEqual(zooms, [150, 100]);
+    assert.deepEqual(zooms, [200, 150]);
     opener.leaveSite();
     await new Promise((r) => setImmediate(r));
-    assert.deepEqual(zooms, [150, 100, 100]);
+    assert.deepEqual(zooms, [200, 150, 100]);
     assert.equal(opener.current(), undefined);
+    assert.equal(opener.currentZoom(), 100);
   }));
 
-test("opener: + e − cambiano e salvano lo zoom solo del sito aperto", () =>
-  withOpener(async ({ opener, store, zooms, ids }) => {
+test("opener: + e − cambiano e ricordano lo zoom del dominio della pagina aperta", () =>
+  withOpener(async ({ opener, store, zooms, ids, prefs, page }) => {
     assert.equal(await opener.adjustZoom(1), null, "sulla home non c'è nulla da ingrandire");
     await opener.open(store.get(ids[0]!)!);
-    assert.equal(await opener.adjustZoom(1), 125);
-    assert.equal(await opener.adjustZoom(1), 150);
-    assert.equal(store.get(ids[0]!)!.zoom, 150);
-    assert.equal(store.get(ids[1]!)!.zoom, undefined);
+    const k0 = zoomKey(store.get(ids[0]!)!.url)!;
+    const k1 = zoomKey(store.get(ids[1]!)!.url)!;
+    assert.equal(await opener.adjustZoom(1), 175);
+    assert.equal(await opener.adjustZoom(1), 200);
+    assert.equal(await opener.adjustZoom(1), 200, "fermo al massimo");
+    assert.equal(prefs.zoomFor(k0), 200);
+    assert.equal(prefs.zoomFor(k1), 150);
+    assert.equal(await opener.adjustZoom(-1), 175);
+    // Un link porta altrove: il livello vale per il nuovo dominio, il primo resta.
+    page.url = "https://altro.example/x";
     assert.equal(await opener.adjustZoom(-1), 125);
-    assert.equal(await opener.adjustZoom(-1), 100);
-    assert.equal(store.get(ids[0]!)!.zoom, undefined, "a 100 il campo sparisce");
-    assert.equal(await opener.adjustZoom(-1), 100);
-    assert.equal(zooms.at(-1), 100);
+    assert.equal(prefs.zoomFor("altro.example"), 125);
+    assert.equal(prefs.zoomFor(k0), 175);
+    assert.equal(zooms.at(-1), 125);
+    // Pagina della TV (home) aperta senza passare da Home: nessuno zoom.
+    page.url = TV_URL;
+    assert.equal(await opener.adjustZoom(1), null);
+    // La lettura dell'indirizzo fallisce: vale il dominio noto.
+    page.url = null;
+    assert.equal(await opener.adjustZoom(1), 150);
+    assert.equal(prefs.zoomFor("altro.example"), 150);
   }));
 
 test("opener: se lo zoom non si applica il sito si apre lo stesso", () =>

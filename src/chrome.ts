@@ -573,6 +573,13 @@ export async function goBack(): Promise<boolean> {
   return true;
 }
 
+/** Indirizzo della pagina aperta nella scheda, letto dal browser (non dalla pagina). Null se non si riesce. */
+export async function currentUrl(): Promise<string | null> {
+  const h = (await cdp("Page.getNavigationHistory")) as { currentIndex?: number; entries?: Array<{ url?: string }> };
+  const u = h.entries?.[h.currentIndex ?? -1]?.url;
+  return typeof u === "string" ? u : null;
+}
+
 /** Testo (anche accenti e Unicode) nel campo attivo della scheda. */
 export async function insertText(text: string): Promise<void> {
   await cdp("Input.insertText", { text });

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { CONFIG_DIR } from "./config.js";
 import { atomicWrite, readJsonFile, type QuarantineOps } from "./fsutil.js";
+import { isZoomKey, MAX_SITE_ZOOMS, normalizeZoom, START_ZOOM, ZOOMS } from "./zoomlevels.js";
 
 // ---------------------------------------------------------------- impostazioni
 
@@ -19,10 +20,19 @@ export interface Background {
   photoVersion: number;
 }
 
+/** Zoom delle pagine: livello di partenza per tutti i siti e livello scelto per dominio. */
+export interface ZoomSettings {
+  /** Percentuale, uno dei valori di ZOOMS. */
+  start: number;
+  /** Dominio (senza www.) → percentuale. Solo i domini con un livello diverso da quello di partenza. */
+  sites: Record<string, number>;
+}
+
 export interface Settings {
   /** 1-10 */
   sensitivity: number;
   background: Background;
+  zoom: ZoomSettings;
 }
 
 export const SOLID_TINTS = ["#0B0B0D", "#14161B", "#101A2B", "#1A1226", "#0F1F1A", "#241513"];
@@ -30,7 +40,19 @@ export const SOLID_TINTS = ["#0B0B0D", "#14161B", "#101A2B", "#1A1226", "#0F1F1A
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 5,
   background: { kind: "solid", color: "#0B0B0D", blur: 12, dim: 45, minDim: 0, tooBright: false, photoVersion: 0 },
+  zoom: { start: START_ZOOM, sites: {} },
 };
+
+const isZoom = (v: unknown): v is number => typeof v === "number" && (ZOOMS as readonly number[]).includes(v);
+
+export function normalizeZoomSettings(raw: unknown): ZoomSettings {
+  const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const start = isZoom(o.start) ? o.start : START_ZOOM;
+  const sites: Record<string, number> = {}; // le chiavi non possono essere "__proto__" (isZoomKey)
+  const src = typeof o.sites === "object" && o.sites !== null && !Array.isArray(o.sites) ? (o.sites as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(src).slice(0, MAX_SITE_ZOOMS)) if (isZoomKey(k) && isZoom(v) && v !== start) sites[k] = v;
+  return { start, sites };
+}
 
 const clamp = (n: unknown, lo: number, hi: number, def: number): number =>
   typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : def;
@@ -76,6 +98,7 @@ export class SettingsStore {
     this.data = {
       sensitivity: clamp(raw.sensitivity, 1, 10, DEFAULT_SETTINGS.sensitivity),
       background: normalizeBackground(raw.background),
+      zoom: normalizeZoomSettings(raw.zoom),
     };
   }
 
@@ -88,13 +111,73 @@ export class SettingsStore {
     if (patch.sensitivity !== undefined) next.sensitivity = clamp(patch.sensitivity, 1, 10, next.sensitivity);
     if (patch.background !== undefined) next.background = normalizeBackground(patch.background, next.background);
     this.data = next;
+    return this.save();
+  }
+
+  private async save(): Promise<Settings> {
     if (this.unsaved) {
       console.error("[settings] settings.json non riscritto: era rovinato e la copia non è riuscita");
       return this.get();
     }
-    await atomicWrite(this.file, JSON.stringify(next, null, 2) + "\n", 0o600);
+    await atomicWrite(this.file, JSON.stringify(this.data, null, 2) + "\n", 0o600);
     return this.get();
   }
+
+  /** Zoom per il dominio (chiave di `zoomKey`): quello scelto, altrimenti il livello di partenza. */
+  zoomFor(key: string | null): number {
+    const z = this.data.zoom;
+    return key && Object.hasOwn(z.sites, key) ? z.sites[key]! : z.start;
+  }
+
+  /** Ricorda lo zoom di un dominio. Uguale al livello di partenza = nessun valore proprio. */
+  async setSiteZoom(key: string, percent: number): Promise<void> {
+    if (!isZoomKey(key)) return;
+    const z = this.data.zoom;
+    const p = normalizeZoom(percent);
+    if (p === z.start) {
+      if (!Object.hasOwn(z.sites, key)) return;
+      delete z.sites[key];
+    } else {
+      if (z.sites[key] === p) return;
+      if (!Object.hasOwn(z.sites, key) && Object.keys(z.sites).length >= MAX_SITE_ZOOMS) return;
+      z.sites[key] = p;
+    }
+    await this.save();
+  }
+
+  /** Livello di partenza per tutti i siti. I domini con un livello proprio restano com'erano. */
+  async setStartZoom(percent: unknown): Promise<Settings> {
+    if (!isZoom(percent)) return this.get();
+    this.data.zoom = normalizeZoomSettings({ ...this.data.zoom, start: percent });
+    return this.save();
+  }
+
+  /** Dimentica gli zoom di tutti i domini: tornano al livello di partenza. */
+  async resetSiteZooms(): Promise<Settings> {
+    this.data.zoom.sites = {};
+    return this.save();
+  }
+}
+
+/**
+ * Versione precedente: lo zoom stava nella scheda del sito. Si sposta una volta sul dominio del sito
+ * (se il dominio non ha già un suo livello) e si toglie dalla scheda, così "Azzera" non viene disfatto al riavvio.
+ */
+export async function migrateSiteZooms(
+  sites: { list(): Array<{ id: string; url: string; lastGoodUrl?: string; zoom?: number }>; update(id: string, patch: { zoom?: undefined }): Promise<unknown> },
+  settings: SettingsStore,
+  keyOf: (url: string) => string | null,
+): Promise<number> {
+  if (settings.unsaved) return 0; // settings.json non si può scrivere: lo zoom resta nella scheda
+  let n = 0;
+  for (const s of sites.list()) {
+    if (s.zoom === undefined) continue;
+    const key = keyOf(s.lastGoodUrl ?? s.url);
+    if (key && !Object.hasOwn(settings.get().zoom.sites, key)) await settings.setSiteZoom(key, s.zoom);
+    await sites.update(s.id, { zoom: undefined });
+    n++;
+  }
+  return n;
 }
 
 /** Dopo troppi codici sbagliati da uno stesso indirizzo si aspetta un po'. */

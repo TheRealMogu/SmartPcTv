@@ -191,5 +191,11 @@ body.pc .scroll { padding-right: 4px; }
 .sheet.kbd input:focus { border-color: var(--accent); }
 .sheet.kbd .two { display: flex; gap: 10px; }
 .sheet.kbd .two .btn { flex: 1; font-size: 15px; }
+.sheet.kbd .kzoom { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.sheet.kbd .kzoom[hidden] { display: none; }
+.sheet.kbd .kzoom .t { flex: 1; font-size: 17px; }
+.sheet.kbd .kzoom .v { font-size: 15px; color: var(--text-2); min-width: 52px; text-align: right; }
+.sheet.kbd .kzoom .opts { display: flex; gap: 8px; }
+.sheet.kbd .kzoom .opt { width: 52px; height: 44px; border-radius: 14px; border: 0; background: var(--border); color: var(--text); font-size: 22px; font-weight: 600; }
 .haptic { display: none; }
 @media (prefers-reduced-motion: reduce) { .surf, .key { transition: none; } }

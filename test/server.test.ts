@@ -36,6 +36,8 @@ let devices: InstanceType<typeof DeviceStore>;
 let pairings: InstanceType<typeof PairingSessions>;
 const opened: string[] = [];
 const zoomed: number[] = [];
+/** Indirizzo che la scheda "mostra" (null = l'ultimo aperto): serve a simulare un link verso un altro dominio. */
+let pageAt: string | null = null;
 
 /** Server di prova su una cartella sua. `lenient`: limiti larghi, per le prove che fanno molte richieste sbagliate. */
 async function startServer(base: string, lenient: boolean) {
@@ -48,7 +50,7 @@ async function startServer(base: string, lenient: boolean) {
   await dev.load();
   const pair = new PairingSessions();
   const tlds = new TldStore(join(base, "tlds.txt"), async () => "# v\nCOM\nNET\n");
-  const opener = new Opener(store, { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] }, { notice() {} }, async (u) => void opened.push(u), async (z) => void zoomed.push(z));
+  const opener = new Opener(store, { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] }, { notice() {} }, async (u) => void opened.push(u), async (z) => void zoomed.push(z), settings, async () => pageAt ?? opened.at(-1) ?? null);
   const r = await buildServer({
     store, settings, devices: dev, pairings: pair, tlds, opener, port: p, quit: async () => {}, iconDir: join(base, "icons"),
     ...(lenient ? { limiter: new FailureLimiter(100000), globalLimiter: new FailureLimiter(100000) } : {}),
@@ -386,22 +388,23 @@ test("/app (impostazioni sul PC) e /tv si servono; nessun codice nelle pagine", 
   }
 });
 
-test("zoom: il modulo accetta solo 100-200 a scatti; viene salvato per sito", async () => {
+test("zoom: il modulo accetta solo 100-200 a scatti; vale per il dominio del sito; partenza 150", async () => {
   const sites = (await http("GET", "/api/sites", { token: pcToken() })).body as Array<{ id: string }>;
   const id = sites[0]!.id;
   for (const bad of [110, 250, 0, "150", null, 150.5]) {
     const r = await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: bad } });
     assert.equal(r.status, 400, String(bad));
   }
-  const ok = await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: 150 } });
+  assert.equal((await http("GET", `/api/sites/${id}`, { token: pcToken() })).body.zoom, 150, "livello di partenza");
+  const ok = await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: 175 } });
   assert.equal(ok.status, 200);
-  assert.equal(ok.body.zoom, 150);
-  assert.equal((await http("GET", `/api/sites/${id}`, { token: pcToken() })).body.zoom, 150);
-  assert.equal((await http("GET", `/api/sites/${sites[1]!.id}`, { token: pcToken() })).body.zoom, 100);
-  assert.equal((await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: 100 } })).body.zoom, 100);
+  assert.equal(ok.body.zoom, 175);
+  assert.equal((await http("GET", `/api/sites/${id}`, { token: pcToken() })).body.zoom, 175);
+  assert.equal((await http("GET", `/api/sites/${sites[1]!.id}`, { token: pcToken() })).body.zoom, 150);
+  assert.equal((await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: 150 } })).body.zoom, 150);
 });
 
-test("WebSocket: apertura sito → stato con sito corrente; + e − cambiano lo zoom; Home lo azzera", async () => {
+test("WebSocket: apertura sito → zoom di partenza; + e − cambiano lo zoom del dominio; Home torna al 100%", async () => {
   const ws = wsConnect();
   const msgs: any[] = [];
   ws.on("message", (d) => msgs.push(JSON.parse(String(d))));
@@ -411,27 +414,57 @@ test("WebSocket: apertura sito → stato con sito corrente; + e − cambiano lo 
   await wait(() => msgs.some((m) => m.type === "state"));
   const sites = msgs.find((m) => m.type === "state").sites as Array<{ id: string }>;
   const lastState = () => [...msgs].reverse().find((m) => m.type === "state");
+  const results = () => msgs.filter((m) => m.type === "result" && m.cmd === "zoom");
 
   ws.send(JSON.stringify({ type: "nav", action: "home" })); // un'altra prova può aver lasciato un sito aperto
   await wait(() => lastState().currentSiteId === null);
   ws.send(JSON.stringify({ type: "zoom", dir: 1 }));
-  await wait(() => msgs.some((m) => m.type === "result" && m.cmd === "zoom"));
-  assert.equal(msgs.find((m) => m.type === "result" && m.cmd === "zoom").ok, false, "sulla home lo zoom non fa nulla");
+  await wait(() => results().length === 1);
+  assert.equal(results()[0].ok, false, "sulla home lo zoom non fa nulla");
 
   ws.send(JSON.stringify({ type: "open", id: sites[1]!.id }));
   await wait(() => lastState().currentSiteId === sites[1]!.id);
-  assert.equal(lastState().currentZoom, 100);
+  assert.equal(lastState().currentZoom, 150);
+  assert.equal(zoomed.at(-1), 150);
   ws.send(JSON.stringify({ type: "zoom", dir: 1 }));
-  await wait(() => lastState().currentZoom === 125);
+  await wait(() => lastState().currentZoom === 175);
   ws.send(JSON.stringify({ type: "zoom", dir: "tanto" }));
   ws.send(JSON.stringify({ type: "zoom", dir: 5 }));
   await new Promise((r) => setTimeout(r, 100));
-  assert.equal(lastState().currentZoom, 125, "valori strani ignorati");
-  assert.equal(zoomed.at(-1), 125);
+  assert.equal(lastState().currentZoom, 175, "valori strani ignorati");
+  assert.equal(zoomed.at(-1), 175);
+  const site1 = (await http("GET", `/api/sites/${sites[1]!.id}`, { token: pcToken() })).body;
+  assert.equal(site1.zoom, 175, "ricordato per il dominio");
+  assert.equal(lastState().zoom.sites, 1);
+
+  // Un link porta su un altro dominio: + e − valgono per quello, il primo non cambia.
+  pageAt = "https://altro-dominio.example/pagina";
+  ws.send(JSON.stringify({ type: "zoom", dir: -1 }));
+  await wait(() => lastState().currentZoom === 125);
+  pageAt = null;
+  assert.equal((await http("GET", `/api/sites/${sites[1]!.id}`, { token: pcToken() })).body.zoom, 175);
+
   ws.send(JSON.stringify({ type: "nav", action: "home" }));
   await wait(() => lastState().currentSiteId === null);
   assert.equal(lastState().currentZoom, 100);
   assert.equal(zoomed.at(-1), 100);
+
+  // Riaperto: torna il livello ricordato.
+  ws.send(JSON.stringify({ type: "open", id: sites[1]!.id }));
+  await wait(() => lastState().currentSiteId === sites[1]!.id && lastState().currentZoom === 175);
+  assert.equal(zoomed.at(-1), 175);
+
+  // Impostazioni TV: livello di partenza e azzeramento (riapplicati alla pagina aperta).
+  for (const bad of [110, "125", null, 300]) assert.equal((await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: bad } })).status, 400, String(bad));
+  assert.equal((await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: 125 } })).status, 200);
+  await wait(() => lastState().zoom.start === 125);
+  assert.equal(lastState().currentZoom, 175, "il dominio con uno zoom proprio resta com'è");
+  assert.equal((await http("POST", "/api/settings/zoom-reset", { token: pcToken() })).status, 200);
+  await wait(() => lastState().currentZoom === 125 && lastState().zoom.sites === 0);
+  assert.equal(zoomed.at(-1), 125);
+  await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: 150 } });
+  ws.send(JSON.stringify({ type: "nav", action: "home" }));
+  await wait(() => lastState().currentSiteId === null);
   ws.close();
 });
 

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Opener } from "../src/opener.js";
+import { memoryZoomPrefs, Opener } from "../src/opener.js";
+import { zoomKey } from "../src/zoomlevels.js";
 import { SiteStore } from "../src/sites.js";
 
 const deps = { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] };
@@ -15,7 +16,8 @@ async function setup(fn: (c: { opener: Opener; ids: string[]; zooms: number[]; g
     const store = new SiteStore(join(dir, "sites.json"));
     await store.load();
     const ids = store.list().map((s) => s.id);
-    await store.update(ids[0]!, { zoom: 150 });
+    const prefs = memoryZoomPrefs();
+    await prefs.setSiteZoom(zoomKey(store.get(ids[0]!)!.url)!, 150);
     const zooms: number[] = [];
     const went: string[] = [];
     const gates = new Map<string, () => void>();
@@ -25,7 +27,7 @@ async function setup(fn: (c: { opener: Opener; ids: string[]; zooms: number[]; g
       went.push(url);
       return url === slow ? new Promise<void>((res) => gates.set(url, res)) : Promise.resolve();
     };
-    const opener = new Opener(store, deps, { notice() {} }, go, async (p) => void zooms.push(p));
+    const opener = new Opener(store, deps, { notice() {} }, go, async (p) => void zooms.push(p), prefs);
     await fn({ opener, ids, zooms, gates, went, store });
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -74,8 +76,9 @@ test("zoom lento che finisce fuori ordine: l'ultimo sito aperto ha l'ultimo zoom
     const store = new SiteStore(join(dir, "sites.json"));
     await store.load();
     const [a, b, c] = store.list().map((s) => s.id) as [string, string, string];
-    await store.update(a, { zoom: 150 });
-    await store.update(c, { zoom: 200 });
+    const prefs = memoryZoomPrefs();
+    await prefs.setSiteZoom(zoomKey(store.get(a)!.url)!, 150);
+    await prefs.setSiteZoom(zoomKey(store.get(c)!.url)!, 200);
     const applied: number[] = [];
     const started: number[] = [];
     let release!: () => void;
@@ -85,7 +88,7 @@ test("zoom lento che finisce fuori ordine: l'ultimo sito aperto ha l'ultimo zoom
       if (p === 150) await gate; // lo zoom del primo sito è lento
       applied.push(p);
     };
-    const o = new Opener(store, deps, { notice() {} }, async () => {}, zoom);
+    const o = new Opener(store, deps, { notice() {} }, async () => {}, zoom, prefs);
     const first = o.open(store.get(a)!);
     await new Promise((r) => setTimeout(r, 20));
     const mid = o.open(store.get(c)!); // arriva mentre lo zoom di A è in corso: finisce in coda...

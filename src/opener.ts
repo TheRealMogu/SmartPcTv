@@ -1,11 +1,12 @@
-import { navigate } from "./chrome.js";
+import { currentUrl, isHomeUrl, navigate } from "./chrome.js";
 import { realDiscoveryDeps } from "./discovery.js";
 import { safeFetch } from "./net-safe.js";
 import { ResolveCache, resolveDetailed, summarizeSteps, type Outcome, type ResolverDeps } from "./resolver.js";
 import type { Site, SiteStore } from "./sites.js";
 import type { TldStore } from "./tlds.js";
 import { webSearch } from "./websearch.js";
-import { applyZoom, normalizeZoom, stepZoom } from "./zoom.js";
+import { applyZoom, stepZoom } from "./zoom.js";
+import { zoomKey } from "./zoomlevels.js";
 
 export function realResolverDeps(tlds: TldStore): ResolverDeps {
   const fetchPage: ResolverDeps["fetchPage"] = async (url, signal) => {
@@ -24,6 +25,21 @@ export interface OpenHooks {
   notice(message: string): void;
 }
 
+/** Dove si ricordano gli zoom per dominio (in Salotto: `SettingsStore`). */
+export interface ZoomPrefs {
+  zoomFor(key: string | null): number;
+  setSiteZoom(key: string, percent: number): Promise<void>;
+}
+
+/** Solo in memoria, partenza al 100%: per le prove che non guardano lo zoom. */
+export function memoryZoomPrefs(start = 100): ZoomPrefs {
+  const sites = new Map<string, number>();
+  return {
+    zoomFor: (k) => (k && sites.has(k) ? sites.get(k)! : start),
+    setSiteZoom: async (k, p) => void (p === start ? sites.delete(k) : sites.set(k, p)),
+  };
+}
+
 /** Apre un sito sulla TV: risolve l'indirizzo se è a dominio dinamico. */
 export class Opener {
   private cache = new ResolveCache();
@@ -32,6 +48,8 @@ export class Opener {
   private seq = 0;
   /** Ultimo sito aperto dalla home (serve alle frecce e allo zoom); null sulla home. */
   private currentId: string | null = null;
+  /** Dominio della pagina a cui si riferisce lo zoom applicato (null sulla home). */
+  private currentKey: string | null = null;
   /** Le operazioni di zoom (diversi passi DevTools ciascuna) vanno una dopo l'altra: mai due insieme. */
   private zoomQueue: Promise<unknown> = Promise.resolve();
   /** Il sito aperto o il suo zoom sono cambiati (serve a evidenziare il tasto rapido e il livello). */
@@ -43,22 +61,39 @@ export class Opener {
     private readonly hooks: OpenHooks,
     private readonly go: (url: string) => Promise<unknown> = navigate,
     private readonly zoom: (percent: number) => Promise<unknown> = applyZoom,
+    private readonly prefs: ZoomPrefs = memoryZoomPrefs(),
+    /** Indirizzo della pagina aperta adesso (può essere un altro dominio, dopo un link). */
+    private readonly pageUrl: () => Promise<string | null> = currentUrl,
   ) {}
 
-  /** Zoom del sito aperto (100 se nessuno). */
+  /** Zoom della pagina aperta (100 sulla home). */
   currentZoom(): number {
-    return normalizeZoom(this.current()?.zoom);
+    return this.currentId === null ? 100 : this.prefs.zoomFor(this.currentKey);
   }
 
-  /** Tasti + e −: cambia lo zoom del sito aperto e lo ricorda. Ritorna il nuovo livello o null se la TV è sulla home. */
+  /**
+   * Tasti + e −: cambia lo zoom della pagina aperta e lo ricorda per il suo dominio.
+   * Ritorna il nuovo livello o null se la TV è sulla home.
+   */
   async adjustZoom(dir: 1 | -1): Promise<number | null> {
-    const site = this.current();
-    if (!site) return null;
-    const next = stepZoom(this.currentZoom(), dir);
-    if (next !== this.currentZoom()) await this.store.update(site.id, { zoom: next === 100 ? undefined : next });
+    if (!this.current()) return null;
+    // Dopo un link la pagina può essere su un altro dominio: vale quello vero, letto dal browser.
+    const url = await this.pageUrl().catch(() => null);
+    if (url && isHomeUrl(url)) return null;
+    const key = zoomKey(url) ?? this.currentKey;
+    this.currentKey = key;
+    const next = stepZoom(this.prefs.zoomFor(key), dir);
+    if (key) await this.prefs.setSiteZoom(key, next);
     await this.queueZoom(next);
     this.onChanged?.();
     return next;
+  }
+
+  /** Il livello di partenza o gli zoom salvati sono cambiati: si riapplica quello della pagina aperta. */
+  async refreshZoom(): Promise<void> {
+    if (this.currentId === null) return;
+    await this.queueZoom(this.currentZoom()).catch(() => {});
+    this.onChanged?.();
   }
 
   /**
@@ -74,10 +109,11 @@ export class Opener {
     return run;
   }
 
-  /** Dopo aver aperto un sito: applica il suo zoom (un sito a 100 toglie quello del precedente). */
-  private async opened(site: Site, stale: () => boolean): Promise<void> {
+  /** Dopo aver aperto un sito: applica lo zoom del suo dominio (o quello di partenza). */
+  private async opened(site: Site, url: string, stale: () => boolean): Promise<void> {
     this.currentId = site.id;
-    await this.queueZoom(normalizeZoom(site.zoom), stale).catch(() => {});
+    this.currentKey = zoomKey(url);
+    await this.queueZoom(this.prefs.zoomFor(this.currentKey), stale).catch(() => {});
     if (!stale()) this.onChanged?.();
   }
 
@@ -89,6 +125,7 @@ export class Opener {
   leaveSite(): void {
     if (this.currentId === null) return;
     this.currentId = null;
+    this.currentKey = null;
     // La home della TV torna sempre al 100%.
     void this.queueZoom(100).catch(() => {});
     this.onChanged?.();
@@ -110,7 +147,7 @@ export class Opener {
       if (stale()) return { ok: false, superseded: true };
       await this.go(url);
       if (stale()) return { ok: false, superseded: true };
-      await this.opened(site, stale);
+      await this.opened(site, url, stale);
       return stale() ? { ok: false, superseded: true } : { ok: true };
     };
     if (!site.dynamic) return finish(site.url);

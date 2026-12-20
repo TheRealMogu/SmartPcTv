@@ -33,6 +33,8 @@ export interface Context {
   leaveSite: () => void;
   /** Il sito aperto adesso dalla home, se c'è. */
   currentSite: () => Site | undefined;
+  /** Riapplica lo zoom della pagina aperta (livello di partenza o zoom per dominio cambiati). */
+  refreshZoom: () => Promise<void>;
   /** Dimentica l'indirizzo in cache di un sito. */
   forget: (id: string) => void;
   /** Errore di Chrome da mostrare sulla TV (null = nessuno). */

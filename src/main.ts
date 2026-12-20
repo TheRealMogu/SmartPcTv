@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "./instance.js";
 import { SiteStore } from "./sites.js";
-import { SettingsStore } from "./settings.js";
+import { migrateSiteZooms, SettingsStore } from "./settings.js";
+import { zoomKey } from "./zoomlevels.js";
 import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
 import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
@@ -32,6 +33,7 @@ const store = new SiteStore();
 await store.load();
 const settings = new SettingsStore();
 await settings.load();
+await migrateSiteZooms(store, settings, zoomKey);
 const tlds = new TldStore();
 void tlds.init().then(() => console.log(`[tlds] ${tlds.all().length} estensioni`));
 // Versione precedente: un solo codice per tutti. Se un telefono era già collegato diventa un dispositivo abbinato.

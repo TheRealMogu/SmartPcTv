@@ -32,6 +32,7 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
       const m = JSON.parse(String(raw));
       if (m.type === "auth") return ws.send(JSON.stringify({ type: "state", sites: [], settings: { sensitivity: 5 }, screenWidth: 1920, pairedPhones: 1 }));
       got.push(m);
+      if (m.type === "zoom") ws.send(JSON.stringify({ type: "result", cmd: "zoom", ok: true, percent: m.dir > 0 ? 175 : 125 }));
       if (m.type === "volume") ws.send(JSON.stringify({ type: "result", cmd: "volume", ok: true, percent: 50 }));
       if (m.type === "nav" && m.action === "dir" && edge) ws.send(JSON.stringify({ type: "result", cmd: "nav", ok: true, edge: true }));
     });
@@ -182,6 +183,31 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
       assert.deepEqual(await take(), [{ type: "text", text: "x" }, { type: "key", key: "Enter" }]);
       assert.equal(await ev(`document.getElementById("sheet").hidden`), true);
       await ticks();
+    });
+
+    await t.test("zoom nel pannello Tastiera: solo con un sito aperto; − e + mandano lo zoom senza chiudere il pannello né togliere il fuoco al campo", async () => {
+      await tapOn("Tastiera");
+      assert.equal(await ev(`document.querySelector("#sheet .kzoom").hidden`), true, "sulla home la riga non c'è");
+      client!.send(JSON.stringify({ type: "state", sites: [], settings: { sensitivity: 5 }, screenWidth: 1920, pairedPhones: 1, currentSiteId: "s1", currentZoom: 150 }));
+      await wait(100);
+      assert.equal(await ev(`document.querySelector("#sheet .kzoom").hidden`), false);
+      assert.equal(await ev(`document.querySelector("#sheet .kzoom .v").textContent`), "150%");
+      await tapOn("Zoom più");
+      await wait(100);
+      assert.equal(await ev(`document.querySelector("#sheet .kzoom .v").textContent`), "175%");
+      await tapOn("Zoom meno");
+      assert.deepEqual(await take(), [{ type: "zoom", dir: 1 }, { type: "zoom", dir: -1 }]);
+      assert.equal(await ev(`document.getElementById("sheet").hidden`), false);
+      assert.equal(await ev(`document.activeElement.getAttribute("aria-label")`), "Testo da scrivere sul PC");
+      // Dimensioni: la riga sta nel foglio, i tasti sono comodi da toccare.
+      const [w, hgt] = await ev<[number, number]>(`(() => { const r = document.querySelector('[aria-label="Zoom più"]').getBoundingClientRect(); return [r.width, r.height]; })()`);
+      assert.ok(w >= 44 && hgt >= 44, `${w}x${hgt}`);
+      client!.send(JSON.stringify({ type: "state", sites: [], settings: { sensitivity: 5 }, screenWidth: 1920, pairedPhones: 1, currentSiteId: null, currentZoom: 100 }));
+      await wait(100);
+      assert.equal(await ev(`document.querySelector("#sheet .kzoom").hidden`), true, "tornati alla home la riga sparisce");
+      await ev(`[...document.querySelectorAll("#sheet button")].find((b) => b.textContent === "Chiudi").click()`);
+      assert.deepEqual(await take(), []);
+      assert.deepEqual(await ev("errori"), []);
     });
 
     await t.test("vibrazione: spenta dalle impostazioni tace; dove l'interruttore non esiste nessun errore", async () => {

@@ -142,9 +142,10 @@ async function connect() {
       authFails = 0;
       render(msg.sites);
       setPhone(msg.phoneConnected, msg.pairedPhones);
-      // Il QR compare da solo SOLO se nessun telefono è abbinato (e non l'hai già chiuso).
-      // Con un telefono abbinato non compare mai da solo, nemmeno se è spento.
+      // Il QR compare da solo quando nessun telefono è collegato (e non l'hai già chiuso).
+      // Se poi un telefono si collega, il QR aperto da solo si richiude.
       lastQrPrompt = msg.qrPrompt;
+      if (!msg.qrPrompt && autoOpened && modalKind === "pairing") closeModal();
       if (location.hash === "#qr" && modalKind === null && !autoOpened) {
         history.replaceState(null, "", "/tv");
         autoOpened = true;

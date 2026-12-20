@@ -216,11 +216,12 @@ export class DeviceStore {
   }
 
   /**
-   * Il QR compare da solo all'avvio SOLO se nessun telefono è abbinato ("Questo PC" non è un telefono)
-   * e l'utente non l'ha già chiuso in questa esecuzione. Dal pulsante QR della TV si apre sempre.
+   * Il QR compare da solo quando nessun telefono è COLLEGATO adesso (`connected`, connessioni vive; "Questo PC"
+   * non è un telefono), che ci siano telefoni abbinati o no, e l'utente non l'ha già chiuso in questa esecuzione.
+   * Dal pulsante QR della TV si apre sempre.
    */
-  qrPrompt(): boolean {
-    return this.phones().length === 0 && !this.qrDismissed;
+  qrPrompt(connected: number): boolean {
+    return connected === 0 && !this.qrDismissed;
   }
 
   async dismissQr(): Promise<void> {

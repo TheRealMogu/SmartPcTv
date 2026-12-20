@@ -12,23 +12,24 @@ async function fresh() {
   return { s, done: () => rm(dir, { recursive: true, force: true }) };
 }
 
-test("conteggio telefoni: Questo PC non conta, i telefoni sì, e il QR segue solo i telefoni", async () => {
+test("conteggio telefoni: Questo PC non conta, i telefoni sì; il QR segue i telefoni COLLEGATI, non quelli abbinati", async () => {
   const { s, done } = await fresh();
   try {
     assert.equal(s.list().filter((d) => d.kind === "pc").length, 1);
     assert.equal(s.phones().length, 0);
-    assert.equal(s.qrPrompt(), true, "solo il PC: il QR compare");
+    assert.equal(s.qrPrompt(0), true, "solo il PC: il QR compare");
     const a = await s.addPhone("Uno");
     const b = await s.addPhone("Due");
     assert.equal(s.phones().length, 2);
     assert.equal(s.list().length, 3, "PC più due telefoni");
-    assert.equal(s.qrPrompt(), false);
+    assert.equal(s.qrPrompt(0), true, "abbinati ma nessuno collegato: il QR compare");
+    assert.equal(s.qrPrompt(1), false, "un telefono collegato: niente QR");
     await s.remove(a.device.id);
     assert.equal(s.phones().length, 1);
-    assert.equal(s.qrPrompt(), false);
+    assert.equal(s.qrPrompt(1), false);
     await s.remove(b.device.id);
     assert.equal(s.phones().length, 0);
-    assert.equal(s.qrPrompt(), true, "tolti tutti i telefoni, il PC resta ma il QR ricompare");
+    assert.equal(s.qrPrompt(0), true, "tolti tutti i telefoni, il PC resta ma il QR ricompare");
   } finally {
     await done();
   }
@@ -41,10 +42,10 @@ test("conteggio telefoni: dopo un riavvio la chiusura del QR non resta", async (
     const s1 = new DeviceStore(f, t);
     await s1.load();
     await s1.dismissQr();
-    assert.equal(s1.qrPrompt(), false);
+    assert.equal(s1.qrPrompt(0), false);
     const s2 = new DeviceStore(f, t);
     await s2.load();
-    assert.equal(s2.qrPrompt(), true);
+    assert.equal(s2.qrPrompt(0), true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

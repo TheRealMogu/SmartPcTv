@@ -52,6 +52,8 @@ const BUTTON_SAFETY_MS = 20_000;
 const BUTTON_MAX_MS = 120_000;
 /** Pulsante giù e fermo da così tanto: un nuovo clic della stessa connessione vuol dire che il "su" si è perso. */
 const BUTTON_STUCK_MS = 2_000;
+/** Dopo l'avvio, tempo lasciato a un telefono abbinato per ricollegarsi prima di mostrare il QR. */
+const QR_GRACE_MS = 6_000;
 
 export interface Running {
   app: FastifyInstance;
@@ -59,7 +61,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; updater?: Updater; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; updater?: Updater; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; /** Solo per le prove. */ qrGraceMs?: number; globalLimiter?: FailureLimiter };
 
 /**
  * Server HTTP + WebSocket.
@@ -128,6 +130,12 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
   const phones = () => [...conns].filter((c) => c.authed && c.kind === "phone");
+  // Appena avviato, un telefono già abbinato ha qualche secondo per ricollegarsi prima che compaia il QR
+  // (senza telefoni abbinati il QR compare subito). Finita l'attesa si manda lo stato di nuovo.
+  const startedAt = Date.now();
+  const qrGraceMs = seed.qrGraceMs ?? QR_GRACE_MS;
+  const qrReadyAt = () => (seed.devices.phones().length > 0 ? startedAt + qrGraceMs : startedAt);
+  if (qrGraceMs > 0) setTimeout(() => ctx.pushState(), qrGraceMs + 50).unref?.();
   const opener =
     seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") });
   const ctx: Context = {
@@ -152,7 +160,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         sites: seed.store.views(),
         phoneConnected: phones().length > 0,
         pairedPhones: seed.devices.phones().length,
-        qrPrompt: seed.devices.qrPrompt(),
+        qrPrompt: Date.now() >= qrReadyAt() && seed.devices.qrPrompt(phones().length),
         settings: { sensitivity: s.sensitivity },
         screenWidth,
         currentSiteId: opener.current()?.id ?? null,

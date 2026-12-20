@@ -76,7 +76,7 @@ Chrome usa un profilo dedicato (`~/.config/salotto/chrome-profile`): il tuo prof
 2. La TV mostra un QR valido 5 minuti. Inquadralo con la fotocamera del telefono e apri il link.
 3. Aggiungi la pagina alla schermata Home (iPhone: *Condividi → Aggiungi a Home*; Android: menu del browser → *Aggiungi a schermata Home*). Da lì in poi basta l'icona.
 
-Il QR compare da solo solo finché nessun telefono è abbinato. Per abbinarne un altro usa il pulsante QR in alto sulla home della TV.
+Il QR compare da solo sulla home quando nessun telefono è collegato (dopo un riavvio lascia qualche secondo a un telefono già abbinato per ricollegarsi) e si richiude quando un telefono si collega. Per abbinarne un altro usa il pulsante QR in alto sulla home della TV.
 
 ## Uso quotidiano
 

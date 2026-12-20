@@ -76,7 +76,7 @@ Chrome uses a dedicated profile (`~/.config/salotto/chrome-profile`): your every
 2. The TV shows a QR code valid for 5 minutes. Scan it with your phone's camera and open the link.
 3. Add the page to your home screen (iPhone: *Share → Add to Home Screen*; Android: browser menu → *Add to Home screen*). From then on, the icon is all you need.
 
-The QR code appears by itself only while no phone is paired. To pair another phone, use the QR button at the top of the TV home.
+The QR code appears by itself on the home whenever no phone is connected (after a restart it gives an already paired phone a few seconds to reconnect) and closes when a phone connects. To pair another phone, use the QR button at the top of the TV home.
 
 ## Everyday use
 

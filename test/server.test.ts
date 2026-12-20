@@ -319,28 +319,29 @@ test("riavvio del server: il telefono abbinato resta valido; secondo telefono; r
   await d2.load();
   assert.equal(d2.verify(token)?.id, device.id, "dopo il riavvio il token vale ancora");
   assert.equal(d2.verify(pcToken())?.kind, "pc", "e anche Questo PC");
-  assert.equal(d2.qrPrompt(), false, "con un telefono abbinato il QR non compare da solo");
+  assert.equal(d2.qrPrompt(1), false, "con un telefono collegato il QR non compare da solo");
+  assert.equal(d2.qrPrompt(0), true, "abbinato ma non collegato: il QR compare");
   const second = await d2.addPhone("Secondo");
   assert.equal(d2.phones().length >= 2, true);
   assert.equal(d2.verify(second.token)?.name, "Secondo");
   for (const p of d2.phones()) await d2.remove(p.id);
   assert.equal(d2.phones().length, 0);
-  assert.equal(d2.qrPrompt(), true, "tolto l'ultimo, il QR può ricomparire");
+  assert.equal(d2.qrPrompt(0), true, "tolto l'ultimo, il QR può ricomparire");
   await d2.dismissQr();
-  assert.equal(d2.qrPrompt(), false, "chiuso: non riappare");
+  assert.equal(d2.qrPrompt(0), false, "chiuso: non riappare");
   const d3 = new DeviceStore(join(dir, "devices.json"), join(dir, "local.token"));
   await d3.load();
-  assert.equal(d3.qrPrompt(), true, "dopo un riavvio, senza telefoni, il QR ricompare (la chiusura vale solo per questa esecuzione)");
+  assert.equal(d3.qrPrompt(0), true, "dopo un riavvio, senza telefoni, il QR ricompare (la chiusura vale solo per questa esecuzione)");
   await d3.dismissQr();
-  assert.equal(d3.qrPrompt(), false);
+  assert.equal(d3.qrPrompt(0), false);
   await d3.addPhone("Nuovo");
   await d3.remove(d3.phones()[0]!.id);
-  assert.equal(d3.qrPrompt(), true, "lo stato è cambiato: si riparte");
+  assert.equal(d3.qrPrompt(0), true, "lo stato è cambiato: si riparte");
 });
 
-test("telefono offline: il QR non compare, resta lo stato 'non collegato'", async () => {
+test("telefono abbinato ma offline: il QR compare (regola sui telefoni collegati, non su quelli abbinati)", async () => {
   const { device } = await devices.addPhone("Offline");
-  assert.equal(devices.qrPrompt(), false);
+  assert.equal(devices.qrPrompt(0), true);
   assert.equal(running.ctx.isOnline(device.id), false);
   await devices.remove(device.id);
 });
@@ -351,11 +352,11 @@ test("vecchio codice unico: migra come telefono già abbinato, poi il file spari
     const s = new DeviceStore(join(d, "devices.json"), join(d, "local.token"));
     await s.load({ code: "ABCDEFGHJKLMNPQRSTUV", wasPaired: true });
     assert.equal(s.verify("ABCDEFGHJKLMNPQRSTUV")?.kind, "phone");
-    assert.equal(s.qrPrompt(), false);
+    assert.equal(s.qrPrompt(1), false);
     const fresh = new DeviceStore(join(d, "f.json"), join(d, "f.token"));
     await fresh.load({ code: "ABCDEFGHJKLMNPQRSTUV", wasPaired: false });
     assert.equal(fresh.verify("ABCDEFGHJKLMNPQRSTUV"), null, "mai abbinato: il vecchio codice non vale");
-    assert.equal(fresh.qrPrompt(), true, "primo avvio: il QR compare da solo");
+    assert.equal(fresh.qrPrompt(0), true, "primo avvio: il QR compare da solo");
   } finally {
     await rm(d, { recursive: true, force: true });
   }
@@ -557,7 +558,7 @@ test("regressione QR: \"Questo PC\" non è un telefono — con il solo PC abbina
   // "Questo PC" c'è e ha fatto l'abbinamento locale
   assert.ok(devices.list().some((d) => d.kind === "pc"));
   assert.equal(devices.phones().length, 0);
-  assert.equal(devices.qrPrompt(), true);
+  assert.equal(devices.qrPrompt(0), true);
   const ws = wsConnect();
   const msgs: any[] = [];
   ws.on("message", (d) => msgs.push(JSON.parse(String(d))));
@@ -571,7 +572,6 @@ test("regressione QR: \"Questo PC\" non è un telefono — con il solo PC abbina
   // Il QR si può sempre generare dal pulsante, anche con telefoni abbinati
   const ph = await devices.addPhone("Telefono di prova");
   assert.equal((await http("POST", "/api/pairing", { token: pcToken() })).status, 200);
-  assert.equal(devices.qrPrompt(), false);
   await devices.remove(ph.device.id);
   ws.close();
 });

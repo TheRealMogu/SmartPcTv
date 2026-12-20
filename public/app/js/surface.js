@@ -1,7 +1,8 @@
 // Superficie del telecomando: logica pura (niente DOM, niente tempo reale) per poterla provare.
 // Riproduce design/mockup/Remoto.dc.html. Due soli comportamenti, scelti dall'interruttore Mouse:
 //   spento  scorrimento (>= 30 px) = una freccia, tocco = OK. Un passo per scorrimento, quando il dito si alza.
-//   acceso  trackpad relativo: trascina = cursore, tocco = clic, due dita = scorri (in remote.js).
+//   acceso  trackpad relativo: trascina = cursore, tocco = clic.
+// Due dita = scorrimento della pagina in entrambi i modi (in remote.js): annullano il gesto a un dito.
 
 export const SWIPE_DIST = 30; // px del dito
 export const TAP_DIST = 10;

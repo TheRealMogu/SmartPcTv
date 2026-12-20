@@ -66,11 +66,11 @@ export function createRemoteSurface(el, ctl) {
   const onMove = (e) => {
     e.preventDefault();
     if (e.touches.length >= 2 && two) {
+      // Due dita = scorrimento della pagina, subito, con o senza Mouse. Il gesto a un dito è già annullato:
+      // niente frecce né OK/clic finché non si alzano tutte le dita.
       const c = centre(e.touches);
-      if (ctl.isMouse()) {
-        sx -= (c.x - two.x) / PX_PER_NOTCH;
-        sy -= (c.y - two.y) / PX_PER_NOTCH;
-      }
+      sx -= (c.x - two.x) / PX_PER_NOTCH;
+      sy -= (c.y - two.y) / PX_PER_NOTCH;
       two = c;
     } else if (e.touches.length === 1 && !two) {
       const t = e.touches[0];

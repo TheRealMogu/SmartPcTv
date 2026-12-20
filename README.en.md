@@ -88,7 +88,8 @@ The QR code appears by itself on the home whenever no phone is connected (after 
 | Tap the surface | OK; during a video, play/pause |
 | Back, Home, Play/Pause | Previous page, Salotto home, video |
 | Keyboard | What you type appears on the PC right away; *Invio* (Enter) confirms |
-| Mouse | On: drag = cursor, tap = click, two fingers = scroll |
+| Two fingers | Scroll the page right away, even with Mouse off |
+| Mouse | On: drag = cursor, tap = click |
 | Vol−, Vol+ | PC volume |
 
 On iPhone (iOS 18 or later) the phone vibrates at each step; turn it off in *Impostazioni, Vibrazione* (settings, vibration).

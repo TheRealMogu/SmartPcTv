@@ -131,6 +131,41 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
       await ticks();
     });
 
+    await t.test("due dita senza Mouse: scorrimento subito; mai frecce, OK o clic, anche passando da uno a due dita e viceversa", async () => {
+      assert.equal(await ev(`document.querySelector(".surf").classList.contains("mouse")`), false, "Mouse spento");
+      const two = async (from: number, steps: number, dy: number) => {
+        for (let i = 1; i <= steps; i++) await touch("touchMove", [150, from + i * dy], [220, from + i * dy]);
+      };
+      // Due dita che salgono: solo "scroll", verso il basso della pagina.
+      await touch("touchStart", [150, 400], [220, 400]);
+      await two(400, 5, -20);
+      await touch("touchEnd");
+      let m = await take();
+      assert.ok(m.length > 0 && m.every((x) => x.type === "scroll"), JSON.stringify(m));
+      assert.ok(m.reduce((n, x) => n + x.dy, 0) > 2);
+      assert.equal(await ticks(), 0, "lo scorrimento non vibra");
+      // Due dita appoggiate e alzate senza muoversi: niente (né OK né clic).
+      await touch("touchStart", [150, 400], [220, 400]);
+      await touch("touchEnd");
+      assert.deepEqual(await take(), []);
+      // Un dito che ha già fatto 60 px, poi arriva il secondo: niente freccia, solo scorrimento.
+      await touch("touchStart", [150, 400]);
+      for (let i = 1; i <= 3; i++) await touch("touchMove", [150 + i * 20, 400]);
+      await touch("touchStart", [210, 400], [260, 400]);
+      await two(400, 4, 15);
+      // Si alza un dito, l'altro continua: il dito rimasto non fa un gesto suo.
+      await touch("touchEnd", [210, 460]);
+      for (let i = 1; i <= 3; i++) await touch("touchMove", [210 + i * 30, 460]);
+      await touch("touchEnd");
+      m = await take();
+      assert.ok(m.every((x) => x.type === "scroll"), JSON.stringify(m));
+      assert.ok(m.reduce((n, x) => n + x.dy, 0) < -1, "dita verso il basso: la pagina torna su");
+      // Dopo il gesto a due dita, un dito solo torna a fare frecce e OK.
+      await swipe([200, 300], [300, 305]);
+      assert.deepEqual(await take(), [{ type: "nav", action: "dir", dir: "right" }]);
+      await ticks();
+    });
+
     await t.test("tastiera: scrive mentre digiti, Chiudi lascia il testo, Invio manda Invio e chiude", async () => {
       await tapOn("Tastiera");
       assert.equal(await ev(`document.activeElement.getAttribute("aria-label")`), "Testo da scrivere sul PC");

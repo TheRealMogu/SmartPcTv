@@ -88,7 +88,8 @@ Il QR compare da solo sulla home quando nessun telefono è collegato (dopo un ri
 | Tocca la superficie | OK; durante un video, play/pausa |
 | Indietro, Home, Play/Pausa | Pagina precedente, home di Salotto, video |
 | Tastiera | Ciò che scrivi compare subito sul PC; *Invio* conferma |
-| Mouse | Acceso: trascina = cursore, tocca = clic, due dita = scorri |
+| Due dita | Scorrono la pagina, subito, anche con Mouse spento |
+| Mouse | Acceso: trascina = cursore, tocca = clic |
 | Vol−, Vol+ | Volume del PC |
 
 Su iPhone (iOS 18 o successivo) il telefono vibra a ogni passo; si spegne da *Impostazioni, Vibrazione*.

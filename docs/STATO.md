@@ -11,8 +11,12 @@ Appunti per riprendere il lavoro. Aggiornato il 22 dicembre 2026.
 - **Zoom dal telefono** (`ae3f10e`): «Aa» sul telecomando con un sito aperto; livelli 90, 100, 110, 125, 150, 175, 200; toccando il numero si torna al livello di partenza; la TV mostra il livello per 1 s.
 - **Prova a schermo intero** solo con `SALOTTO_SCHERMO=1` (`test/zoom-schermo.test.ts`).
 
+- **Pagina bianca sull'iPhone** (22 dicembre): la causa era il firewall `ufw` del PC, attivato il 21 dicembre alle 23:21 senza una regola per la porta 3000. Non il pannello «Aa» né la cache. In più, ora la pagina dice «Salotto non risponde» con *Riprova* se stile e script non arrivano, e l'HTML non si conserva (`no-store`).
+- **Prova del telecomando in WebKit** con profilo iPhone, server vero e Chrome come TV: `test/iphone-real.test.ts`.
+
 ## Da sapere
 
+- Le prove fatte dal PC, anche verso il suo indirizzo di rete, non passano dal firewall: non dimostrano che il telefono arrivi.
 - Un livello messo a mano in Chrome (Ctrl+più) vince sullo zoom predefinito per quel sito: Salotto se ne accorge alla prossima apertura o cambio di zoom e usa il ripiego. Se il predefinito diventa uguale a quel livello, Chrome lo cancella.
 - `Target.createTarget` con `hidden: true` su `chrome://settings` blocca il collegamento DevTools: non usarlo.
 - GNOME nega lo screenshot dello schermo: i pixel veri si leggono con Chrome su Xwayland (`import`).

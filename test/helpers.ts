@@ -36,10 +36,10 @@ export function findChrome(): string | null {
 
 /**
  * Chrome vero, headless, con cartella dati temporanea (mai il profilo di tutti i giorni) e un server locale su `port`
- * che fa da home. Con `screen` la finestra è vera, sullo schermo, con le opzioni di Salotto più `args`.
+ * che fa da home (`null`: lo avvia la prova stessa, dopo). Con `screen` la finestra è vera, sullo schermo, con le opzioni di Salotto più `args`.
  * Da usare una volta sola per file di prova: la configurazione si legge all'importazione.
  */
-export async function realChrome(bin: string, port: number, handler: RequestListener, screen?: { args: string[] }) {
+export async function realChrome(bin: string, port: number, handler: RequestListener | null, screen?: { args: string[] }) {
   const dir = await mkdtemp(join(tmpdir(), "salotto-real-"));
   const wrapper = join(dir, "chrome.sh");
   const flags = screen ? screen.args.join(" ") : "--headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size=1280,720 --autoplay-policy=no-user-gesture-required";
@@ -48,8 +48,8 @@ export async function realChrome(bin: string, port: number, handler: RequestList
   process.env.SALOTTO_DIR = join(dir, "dati");
   process.env.SALOTTO_CHROME = wrapper;
   process.env.SALOTTO_PORT = String(port);
-  const http: Server = createServer(handler);
-  await new Promise<void>((r) => http.listen(port, "127.0.0.1", () => r()));
+  const http: Server = createServer(handler ?? undefined);
+  if (handler) await new Promise<void>((r) => http.listen(port, "127.0.0.1", () => r()));
   const c = await import("../src/chrome.js");
   const stop = async () => {
     await c.quitChrome();

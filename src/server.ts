@@ -224,6 +224,9 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     const path = req.url.split("?")[0]!;
     if (path.startsWith("/api/")) reply.header("Cache-Control", "no-store");
     if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
+      // Le pagine non si conservano: a Salotto chiuso il telefono deve dire che non risponde, non riaprire una copia
+      // salvata che poi resta senza stile e script. Script e stile (no-cache) si riconvalidano a ogni apertura.
+      reply.header("Cache-Control", "no-store");
       const host = req.headers.host ?? "";
       const ws = hosts().has(host) ? ` ws://${host}` : "";
       reply.header(

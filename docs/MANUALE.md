@@ -45,6 +45,16 @@ Gli adblocker li installi tu, una volta, nel Chrome dedicato (si apre da Salotto
 - **Alimentazione**: dal pulsante sulla TV o da *Impostazioni → Sistema*. *Esci da Salotto* chiude solo l'applicazione (server e Chrome dedicato), il PC resta acceso. *Sospendi* e *Spegni il PC* chiedono conferma e usano `systemctl`.
 - **Tornare alla home dai siti**: pulsante Home sul telefono, pillola Home/Indietro che compare toccando il bordo alto dello schermo (anche nei video a schermo intero), oppure `npm run shortcut:apply` per la scorciatoia Ctrl+Alt+H.
 
+### Il telefono resta su una pagina bianca
+
+Se Safari carica a lungo e la pagina resta bianca, di solito il telefono non raggiunge il PC:
+
+1. Salotto è attivo? `systemctl --user is-active salotto`
+2. Il firewall lascia passare la porta 3000 dalla rete locale? Con ufw: `sudo ufw status`; se manca, `sudo ufw allow from <RETE-LOCALE>/24 to any port 3000 proto tcp comment 'Salotto (solo LAN)'`. Aprire la pagina dal PC stesso non basta come prova: non passa dal firewall.
+3. PC e telefono sono sulla stessa rete?
+
+Se invece compare «Salotto non risponde», la pagina è arrivata a metà: controlla che Salotto sia aperto e tocca *Riprova*.
+
 ## Sicurezza
 
 Il server ascolta solo su `127.0.0.1` e sull'indirizzo di rete locale del PC (mai su `0.0.0.0`). **Ogni richiesta e ogni WebSocket richiedono il token di un dispositivo abbinato**, anche dal PC, insieme ai controlli su `Host` e `Origin`. Ogni dispositivo ha il suo token: sul server resta solo l'impronta (`~/.config/salotto/devices.json`, permessi 0600). Il telefono lo ottiene col QR (codice valido 5 minuti e una volta sola, messo nel QR dopo il `#`, quindi non viaggia nelle richieste). Il PC ottiene da solo il token di "Questo PC" solo se la richiesta arriva da loopback con Host `127.0.0.1:<porta>`/`localhost:<porta>` e senza Origin estranea; pagine web esterne, DNS rebinding e indirizzi di rete locale non lo ricevono. Dopo troppi tentativi sbagliati l'indirizzo viene bloccato per un minuto.

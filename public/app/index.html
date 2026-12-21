@@ -13,11 +13,21 @@
 <link rel="manifest" href="/app/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/app/icon-180.png">
 <link rel="icon" type="image/png" href="/app/icon-192.png">
+<!-- Qui e non in app.css: la pagina non deve mai restare bianca, nemmeno se stile e script non arrivano. -->
+<style>
+html { background: #0B0B0D; color: #F5F5F7; }
+.boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; font: 400 17px/1.4 Inter, -apple-system, system-ui, sans-serif; animation: boot 0s 1.5s both; }
+.boot b { font-size: 22px; font-weight: 600; }
+.boot a { padding: 14px 28px; border-radius: 22px; background: #0071E3; color: #F5F5F7; font-weight: 600; text-decoration: none; }
+@keyframes boot { from { visibility: hidden; } to { visibility: visible; } }
+</style>
 <link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
 <div id="strip" class="strip" hidden>Riconnessione…</div>
-<div id="app"></div>
+<div id="app">
+<div class="boot"><b>Salotto non risponde</b><span>Controlla che Salotto sia aperto sul PC, poi riprova.</span><a href="">Riprova</a></div>
+</div>
 <div id="toast" class="toast" role="status"></div>
 <div id="sheet" class="sheet-wrap" hidden></div>
 <script type="module" src="/app/js/main.js"></script>

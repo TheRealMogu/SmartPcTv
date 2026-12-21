@@ -36,12 +36,14 @@ export function findChrome(): string | null {
 
 /**
  * Chrome vero, headless, con cartella dati temporanea (mai il profilo di tutti i giorni) e un server locale su `port`
- * che fa da home. Da usare una volta sola per file di prova: la configurazione si legge all'importazione.
+ * che fa da home. Con `screen` la finestra è vera, sullo schermo, con le opzioni di Salotto più `args`.
+ * Da usare una volta sola per file di prova: la configurazione si legge all'importazione.
  */
-export async function realChrome(bin: string, port: number, handler: RequestListener) {
+export async function realChrome(bin: string, port: number, handler: RequestListener, screen?: { args: string[] }) {
   const dir = await mkdtemp(join(tmpdir(), "salotto-real-"));
   const wrapper = join(dir, "chrome.sh");
-  writeFileSync(wrapper, `#!/bin/sh\nexec "${bin}" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size=1280,720 --autoplay-policy=no-user-gesture-required "$@"\n`);
+  const flags = screen ? screen.args.join(" ") : "--headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size=1280,720 --autoplay-policy=no-user-gesture-required";
+  writeFileSync(wrapper, `#!/bin/sh\nexec "${bin}" ${flags} "$@"\n`);
   chmodSync(wrapper, 0o755);
   process.env.SALOTTO_DIR = join(dir, "dati");
   process.env.SALOTTO_CHROME = wrapper;

@@ -458,6 +458,11 @@ async function pageTarget(): Promise<Target> {
   return tab;
 }
 
+/** La scheda è quella comandata da Salotto? Finché non ne ha riconosciuta una, vale qualunque scheda. */
+export function isManagedTab(id: string): boolean {
+  return managedId === null || managedId === id;
+}
+
 /** Solo per le prove. */
 export function resetManagedTab(): void {
   managedId = null;

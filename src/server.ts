@@ -146,6 +146,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     leaveSite: () => opener.leaveSite(),
     currentSite: () => opener.current(),
     refreshZoom: () => opener.refreshZoom(),
+    pageChanged: (url, fresh) => opener.pageChanged(url, fresh),
     broadcast: (msg, to) => {
       for (const c of conns) {
         if (!c.authed) continue;

@@ -1,4 +1,4 @@
-// Zoom con un Chrome vero (headless) su una pagina locale adattiva: a zoom alto la pagina si ridispone
+// Zoom con un Chrome vero ma headless (la finestra vera è in zoom-schermo.test.ts) su una pagina locale adattiva: a zoom alto la pagina si ridispone
 // (media query, colonne), non si ingrandisce soltanto; cookie, localStorage e pagina restano quelli di prima.
 import { test } from "node:test";
 import assert from "node:assert/strict";

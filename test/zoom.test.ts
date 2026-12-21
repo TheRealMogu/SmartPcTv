@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyZoom, normalizeZoom, stepZoom, ZOOMS } from "../src/zoom.js";
+import { applyZoom, normalizeZoom, SETTINGS_URL, stepZoom, ZOOMS, type BrowserLink } from "../src/zoom.js";
 import { memoryZoomPrefs, Opener, type ZoomPrefs } from "../src/opener.js";
 import { zoomKey } from "../src/zoomlevels.js";
 import { TV_URL } from "../src/config.js";
@@ -24,42 +24,48 @@ test("stepZoom sale e scende di un livello e si ferma ai limiti", () => {
   assert.equal(stepZoom(999, 1), 125); // valore sconosciuto = 100
 });
 
-function fakeCdp(viewport = { clientWidth: 1920, clientHeight: 1080 }, dpr = 1) {
+/** Un browser finto: la pagina delle impostazioni è pronta dopo `notReady` letture; `accept` = Chrome accetta lo zoom. */
+function fakeBrowser({ notReady = 0, accept = true as unknown } = {}) {
   const calls: Array<[string, Record<string, unknown> | undefined]> = [];
-  const send = async (m: string, p?: Record<string, unknown>) => {
-    calls.push([m, p]);
-    if (m === "Page.getLayoutMetrics") return { cssVisualViewport: viewport };
-    if (m === "Runtime.evaluate") return { result: { value: dpr } };
-    return {};
-  };
-  return { calls, send };
+  let closed = 0;
+  const open = async (): Promise<BrowserLink> => ({
+    send: async (m, p) => {
+      calls.push([m, p]);
+      if (m === "Target.createTarget") return { targetId: "T" };
+      if (m === "Target.attachToTarget") return { sessionId: "S" };
+      if (m !== "Runtime.evaluate") return {};
+      if (!String(p!.expression).startsWith("typeof")) return { result: { value: accept } };
+      if (notReady-- > 0) throw new Error("Execution context was destroyed");
+      return { result: { value: true } };
+    },
+    close: () => void closed++,
+  });
+  const factors = () => calls.map((c) => /setDefaultZoom\(([\d.]+), r\)/.exec(String(c[1]?.expression))?.[1]).filter(Boolean).map(Number);
+  return { calls, open, factors, closed: () => closed };
 }
 
-test("applyZoom: 100 toglie solo la sostituzione", async () => {
-  const f = fakeCdp();
-  await applyZoom(100, f.send);
-  assert.deepEqual(f.calls.map((c) => c[0]), ["Emulation.clearDeviceMetricsOverride"]);
+test("applyZoom: zoom vero del browser da una scheda di sfondo, poi chiusa; mai l'emulazione dello schermo", async () => {
+  const f = fakeBrowser({ notReady: 2 });
+  await applyZoom(150, f.open);
+  assert.deepEqual(f.calls[0], ["Target.createTarget", { url: SETTINGS_URL, background: true }]);
+  assert.deepEqual(f.factors(), [1.5]);
+  assert.deepEqual(f.calls.at(-1), ["Target.closeTarget", { targetId: "T" }]);
+  assert.equal(f.closed(), 1);
+  assert.equal(f.calls.some((c) => c[0].startsWith("Emulation.")), false);
 });
 
-test("applyZoom: la finestra logica si restringe e i pixel si ingrandiscono dello stesso fattore", async () => {
-  const f = fakeCdp({ clientWidth: 1920, clientHeight: 1080 }, 1);
-  await applyZoom(150, f.send);
-  const set = f.calls.find((c) => c[0] === "Emulation.setDeviceMetricsOverride")!;
-  assert.equal(set[1]!.width, 1280);
-  assert.equal(set[1]!.height, 720);
-  assert.equal(set[1]!.deviceScaleFactor, 1.5);
-  assert.equal(set[1]!.mobile, false);
-  // La misura si prende dopo aver tolto un'eventuale sostituzione precedente.
-  assert.equal(f.calls[0]![0], "Emulation.clearDeviceMetricsOverride");
+test("applyZoom: 100 rimette lo zoom normale; un valore non ammesso vale 100", async () => {
+  const f = fakeBrowser();
+  await applyZoom(100, f.open);
+  await applyZoom(137, f.open);
+  assert.deepEqual(f.factors(), [1, 1]);
 });
 
-test("applyZoom: un valore non valido vale 100; finestra illeggibile non cambia nulla", async () => {
-  const a = fakeCdp();
-  await applyZoom(137, a.send);
-  assert.equal(a.calls.some((c) => c[0] === "Emulation.setDeviceMetricsOverride"), false);
-  const b = fakeCdp({ clientWidth: 0, clientHeight: 0 });
-  await applyZoom(200, b.send);
-  assert.equal(b.calls.some((c) => c[0] === "Emulation.setDeviceMetricsOverride"), false);
+test("applyZoom: se Chrome rifiuta è un errore, e la scheda di servizio si chiude lo stesso", async () => {
+  const f = fakeBrowser({ accept: false });
+  await assert.rejects(applyZoom(200, f.open), /non ha accettato/);
+  assert.equal(f.calls.at(-1)![0], "Target.closeTarget");
+  assert.equal(f.closed(), 1);
 });
 
 async function withOpener(fn: (o: { opener: Opener; store: SiteStore; zooms: number[]; changes: number[]; ids: string[]; prefs: ZoomPrefs; page: { url: string | null } }) => Promise<void>) {
@@ -136,4 +142,45 @@ test("opener: se lo zoom non si applica il sito si apre lo stesso", () =>
     const r = await o.open(store.get(ids[0]!)!);
     assert.equal(r.ok, true);
     assert.equal(o.current()?.id, ids[0]);
+  }));
+
+test("pagina cambiata da sola (link, Indietro, riavvio): zoom del suo dominio, 100 sulla home, niente ripetizioni", () =>
+  withOpener(async ({ opener, store, zooms, changes, ids, prefs }) => {
+    await prefs.setSiteZoom("altro.example", 200);
+    await opener.open(store.get(ids[0]!)!);
+    assert.deepEqual(zooms, [150]);
+    const n = changes.length;
+    await opener.pageChanged(new URL("/pagina", store.get(ids[0]!)!.url).href);
+    assert.deepEqual(zooms, [150], "stesso dominio: già a posto");
+    await opener.pageChanged("https://www.altro.example/x");
+    assert.deepEqual(zooms, [150, 200]);
+    assert.equal(opener.currentZoom(), 200, "il telefono vede il livello del nuovo dominio");
+    assert.equal(changes.length, n + 1);
+    await opener.pageChanged("chrome://settings/appearance");
+    assert.deepEqual(zooms, [150, 200], "le pagine interne di Chrome non contano");
+    await opener.pageChanged(TV_URL);
+    assert.deepEqual(zooms, [150, 200, 100]);
+  }));
+
+test("riavvio di Salotto o di Chrome: la scheda appena scoperta riceve sempre il suo zoom", () =>
+  withOpener(async ({ opener, zooms }) => {
+    await opener.pageChanged("https://sito.example/", true);
+    await opener.pageChanged("https://sito.example/", true);
+    await opener.pageChanged("https://sito.example/altra");
+    assert.deepEqual(zooms, [150, 150]);
+    // Più cambi in fila: vale solo l'ultima pagina.
+    await Promise.all([opener.pageChanged(TV_URL), opener.pageChanged("https://sito.example/", true)]);
+    assert.equal(zooms.at(-1), 150);
+  }));
+
+test("il sito rimanda subito a un altro dominio: vale lo zoom di quello vero", () =>
+  withOpener(async ({ store, ids }) => {
+    const zooms: number[] = [];
+    const prefs = memoryZoomPrefs(150);
+    await prefs.setSiteZoom("nuovo.example", 200);
+    const o: Opener = new Opener(store, { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] }, { notice() {} },
+      async () => void (await o.pageChanged("https://nuovo.example/")), async (p) => void zooms.push(p), prefs);
+    await o.open(store.get(ids[0]!)!);
+    assert.deepEqual(zooms, [200]);
+    assert.equal(o.currentZoom(), 200);
   }));

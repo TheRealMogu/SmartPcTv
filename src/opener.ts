@@ -52,6 +52,10 @@ export class Opener {
   private currentKey: string | null = null;
   /** Le operazioni di zoom (diversi passi DevTools ciascuna) vanno una dopo l'altra: mai due insieme. */
   private zoomQueue: Promise<unknown> = Promise.resolve();
+  /** Ultimo zoom applicato con successo (null: non si sa). */
+  private applied: number | null = null;
+  /** Ultima pagina vista nel browser (`pageChanged`); si azzera quando parte un'apertura. */
+  private seen: string | null = null;
   /** Il sito aperto o il suo zoom sono cambiati (serve a evidenziare il tasto rapido e il livello). */
   onChanged: (() => void) | null = null;
 
@@ -103,7 +107,9 @@ export class Opener {
   private queueZoom(percent: number, stale?: () => boolean): Promise<void> {
     const run = this.zoomQueue.then(async () => {
       if (stale?.()) return;
+      this.applied = null;
       await this.zoom(percent);
+      this.applied = percent;
     });
     this.zoomQueue = run.catch(() => {});
     return run;
@@ -112,10 +118,30 @@ export class Opener {
   /** Dopo aver aperto un sito: applica lo zoom del suo dominio (o quello di partenza). */
   private async opened(site: Site, url: string, stale: () => boolean): Promise<void> {
     this.currentId = site.id;
-    this.currentKey = zoomKey(url);
-    await this.queueZoom(this.prefs.zoomFor(this.currentKey), stale).catch(() => {});
+    this.currentKey = zoomKey(this.seen ?? url); // il sito può aver già rimandato a un altro dominio
+    const percent = this.prefs.zoomFor(this.currentKey);
+    await this.queueZoom(percent, () => stale() || this.applied === percent).catch((e: Error) => console.error(`[zoom] ${e.message}`));
     if (!stale()) this.onChanged?.();
   }
+
+  /**
+   * La scheda della TV è su un'altra pagina (link, Indietro, riavvio di Salotto o di Chrome): si applica lo zoom
+   * del suo dominio, 100 sulla home. `fresh`: scheda appena scoperta, non si sa che zoom abbia Chrome.
+   */
+  async pageChanged(url: string, fresh = false): Promise<void> {
+    const home = isHomeUrl(url);
+    const key = home ? null : zoomKey(url);
+    if (!home && !key) return; // pagine interne di Chrome
+    this.seen = home ? null : url;
+    const last = (this.lastPage = {});
+    if (fresh) this.applied = null;
+    const percent = home ? 100 : this.prefs.zoomFor(key);
+    const moved = !home && this.currentId !== null && this.currentKey !== key;
+    if (moved) this.currentKey = key;
+    await this.queueZoom(percent, () => this.lastPage !== last || this.applied === percent).catch((e: Error) => console.error(`[zoom] ${e.message}`));
+    if (moved) this.onChanged?.();
+  }
+  private lastPage: object | null = null;
 
   current(): Site | undefined {
     return this.currentId ? this.store.get(this.currentId) : undefined;
@@ -145,6 +171,7 @@ export class Opener {
     const stale = () => this.seq !== mine;
     const finish = async (url: string) => {
       if (stale()) return { ok: false, superseded: true };
+      this.seen = null;
       await this.go(url);
       if (stale()) return { ok: false, superseded: true };
       await this.opened(site, url, stale);

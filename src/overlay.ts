@@ -39,11 +39,13 @@ interface Msg {
  * e lo script da eseguire a ogni nuovo documento. Se Chrome si chiude o si
  * riapre, si ricollega e rifà tutto da capo.
  *
+ * `onPage` riceve l'indirizzo di ogni scheda: quando la si scopre (`fresh`) e a ogni cambio.
+ *
  * I pulsanti non fanno richieste HTTP: chiamano un binding DevTools, così le
  * pagine dei siti non hanno bisogno di raggiungere il server locale (niente CORS,
  * nessuna origine esterna ammessa sulle API).
  */
-export function startOverlay(onNav: (a: NavAction) => void): () => void {
+export function startOverlay(onNav: (a: NavAction) => void, onPage: (targetId: string, url: string, fresh: boolean) => void = () => {}): () => void {
   let stopped = false;
   let ws: WebSocket | null = null;
   let retry: NodeJS.Timeout | undefined;
@@ -88,10 +90,14 @@ export function startOverlay(onNav: (a: NavAction) => void): () => void {
       const m = JSON.parse(raw.toString()) as Msg;
       if (m.method === "Target.targetCreated") {
         const t = m.params.targetInfo as TargetInfo;
+        if (t.type === "page") onPage(t.targetId, t.url, true);
         if ((t.type === "page" || t.type === "iframe") && !seen.has(t.targetId)) {
           seen.add(t.targetId);
           void send("Target.attachToTarget", { targetId: t.targetId, flatten: true });
         }
+      } else if (m.method === "Target.targetInfoChanged") {
+        const t = m.params.targetInfo as TargetInfo;
+        if (t.type === "page") onPage(t.targetId, t.url, false);
       } else if (m.method === "Target.attachedToTarget") {
         const t = m.params.targetInfo as TargetInfo;
         if (t.type === "page" || t.type === "iframe") void setup(m.params.sessionId as string, t.type === "page");

@@ -9,7 +9,7 @@ import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
 import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
-import { goBack, goHome, quitChrome, watchChrome } from "./chrome.js";
+import { goBack, goHome, isManagedTab, quitChrome, watchChrome } from "./chrome.js";
 import { Updater } from "./update.js";
 import { startOverlay } from "./overlay.js";
 
@@ -77,6 +77,8 @@ if (LAUNCH_CHROME) {
         stopOverlay = startOverlay((action) => {
           if (action === "home") running.ctx.leaveSite();
           (action === "home" ? goHome() : goBack()).catch((e: Error) => console.error(`[overlay] ${action}: ${e.message}`));
+        }, (id, url, fresh) => {
+          if (isManagedTab(id)) void running.ctx.pageChanged(url, fresh);
         });
       }
       return;

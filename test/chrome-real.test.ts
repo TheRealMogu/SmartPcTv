@@ -70,6 +70,7 @@ test("Chrome reale: avvio con porta 0, DevToolsActivePort nel profilo, identità
     const dead = (p: ChildProcess) => p.exitCode !== null || p.signalCode !== null;
     try {
       // 1) Profilo indicato in modo non verificabile (percorso relativo): solo il messaggio, nessun secondo Chrome.
+      await rm(join(profile, "DevToolsActivePort"), { force: true }); // può restare dal Chrome chiuso sopra: sotto si aspetta quello nuovo
       const odd = await openOld(["--user-data-dir=chrome-profile", "--remote-debugging-port=0"], cfg.CONFIG_DIR);
       // Il lock compare prima del file della porta: si aspetta che Chrome lo abbia scritto, altrimenti lo scriverebbe dopo averlo tolto.
       for (let i = 0; i < 60 && !existsSync(join(profile, "DevToolsActivePort")); i++) await new Promise((r2) => setTimeout(r2, 100));

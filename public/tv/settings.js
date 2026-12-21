@@ -426,7 +426,7 @@ async function paneSystem() {
     nav(row({ "data-key": "zoom-reset", onclick: resetZooms }, two("Azzera lo zoom dei siti", zooms.sites ? `${zooms.sites === 1 ? "1 sito ha" : `${zooms.sites} siti hanno`} uno zoom proprio` : "Nessun sito ha uno zoom proprio"), h("span", { class: "v" }, "›")), "pane", L()),
     nav(row({ "data-key": "audio", onclick: () => show("audio") }, two("Uscita audio", cur?.name ?? "Non disponibile"), h("span", { class: "v" }, "›")), "pane", L()),
     nav(row({ "data-key": "upd", onclick: openUpdate }, two("Aggiornamenti", "Cerca ora su origin. Salotto non cerca da solo"), h("span", { class: "v" }, `Salotto ${info.version || ""}`.trim())), "pane", L()),
-    nav(row({ "data-key": "suspend", onclick: power("suspend", "Sospendere il PC?", "Il PC si addormenta. Lo riaccendi con Wake-on-LAN.", "Sospendi") }, two("Sospendi ora")), "pane", L()),
+    nav(row({ "data-key": "suspend", onclick: power("suspend", "Sospendere il PC?", "Il PC si addormenta. Per riaccenderlo serve il tasto fisico.", "Sospendi") }, two("Sospendi ora")), "pane", L()),
     nav(row({ "data-key": "quit", onclick: power("quit", "Uscire da Salotto?", "Si chiude l'applicazione. Il PC resta acceso.", "Esci") }, two("Esci da Salotto", "Il PC resta acceso")), "pane", L()),
     nav(row({ class: "row danger", "data-key": "off", onclick: power("poweroff", "Spegnere il PC?", "Per riaccenderlo serve il tasto fisico.", "Spegni", true) }, two("Spegni il PC", "Chiede conferma")), "pane", L()),
   );

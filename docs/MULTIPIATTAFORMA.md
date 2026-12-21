@@ -10,7 +10,7 @@ Il documento elenca ciò che era specifico di Linux, propone l'equivalente su Wi
 | macOS: dati, Chrome, volume (`osascript`), sospendi/spegni (`pmset`), mouse (ponte JXA `scripts/pointer-darwin.js`), `install-macos.sh` | Scritto, **non provato su un Mac**: sono provati solo i pezzi puri (lettura del volume, ricerca di Chrome, protocollo del mouse, comandi lanciati) |
 | Windows 11: dati, Chrome, volume (`scripts/volume-win32.ps1`), sospendi/spegni, mouse (`scripts/pointer-win32.ps1`), `install.ps1` | Scritto, **non provato su un Windows**: stessa limitazione |
 | Uscita audio su Windows e macOS | Non fatta: la voce sparisce dall'interfaccia (`audio: null`) |
-| Scorciatoia globale e Wake-on-LAN su Windows e macOS | Non fatti (facoltativi) |
+| Scorciatoia globale su Windows e macOS | Non fatta (facoltativa) |
 | Uso di Chrome (DevTools), server, telefono, TV | Indipendenti dal sistema: invariati |
 
 Prima di dichiarare il supporto serve una prova su una macchina vera per ciascun sistema.
@@ -24,15 +24,14 @@ Prima di dichiarare il supporto serve una prova su una macchina vera per ciascun
 | 1 | Mouse e cursore | `ydotoold` + `/dev/uinput`, ponte `uinput-bridge.py` | `src/input.ts`, `scripts/uinput-bridge.py` |
 | 2 | Volume | `wpctl` (PipeWire) | `src/volume.ts` |
 | 3 | Uscita audio | `wpctl status` e `wpctl set-default` | `src/audio.ts` |
-| 4 | Wake-on-LAN | `nmcli`, `ethtool`, file `.link` di systemd | `scripts/wol-setup.sh` |
-| 5 | Scorciatoia globale | `gsettings` (GNOME), Ctrl+Alt+H | `scripts/home-shortcut.sh` |
-| 6 | Avvio automatico e servizio | servizio utente systemd + `.desktop` in autostart | `install.sh` |
-| 7 | Voce di menu e icona | file `.desktop`, `gio`, `xdg-user-dir` | `install.sh` |
-| 8 | Sospensione e spegnimento | `systemctl suspend` e `poweroff` (polkit), `busctl` per i permessi | `src/power.ts` |
-| 9 | Ricerca di Chrome | nome fisso `google-chrome-stable` | `src/config.ts` |
-| 10 | Percorso del profilo e dei dati | `~/.config/salotto/` | `src/config.ts` |
-| 11 | Cursore grande, niente blocco schermo | `gsettings` | `scripts/cursor-size.sh`, `scripts/power-setup.sh` |
-| 12 | Indirizzo, MAC e broadcast | lettura delle interfacce e di `/sys/class/net` | `src/network.ts`, `src/discovery.ts` |
+| 4 | Scorciatoia globale | `gsettings` (GNOME), Ctrl+Alt+H | `scripts/home-shortcut.sh` |
+| 5 | Avvio automatico e servizio | servizio utente systemd + `.desktop` in autostart | `install.sh` |
+| 6 | Voce di menu e icona | file `.desktop`, `gio`, `xdg-user-dir` | `install.sh` |
+| 7 | Sospensione e spegnimento | `systemctl suspend` e `poweroff` (polkit), `busctl` per i permessi | `src/power.ts` |
+| 8 | Ricerca di Chrome | nome fisso `google-chrome-stable` | `src/config.ts` |
+| 9 | Percorso del profilo e dei dati | `~/.config/salotto/` | `src/config.ts` |
+| 10 | Cursore grande, niente blocco schermo | `gsettings` | `scripts/cursor-size.sh`, `scripts/power-setup.sh` |
+| 11 | Indirizzo di rete locale | lettura delle interfacce e di `/proc/net/route` | `src/network.ts`, `src/discovery.ts` |
 
 Non sono legati a Linux: server Fastify/WebSocket, CDP verso Chrome, classificatore del contesto, controlli video, interfaccia del telefono e della TV, abbinamento e token.
 
@@ -104,14 +103,6 @@ Resta valido: mai il profilo personale (`%LocalAppData%\Google\Chrome` e `~/Libr
 | Dipendenze | Binario ausiliario o AutoHotkey | Binario ausiliario |
 
 La scorciatoia è facoltativa: l'overlay Home/Indietro nelle pagine e il telefono bastano.
-
-### 2.7 Wake-on-LAN e rete
-
-| | Windows 11 | macOS |
-|---|---|---|
-| Attivazione | Proprietà della scheda (*Riattiva con pacchetto magic*) via `Set-NetAdapterPowerManagement` | Impostazione *Riattiva per accesso alla rete* (`pmset womp 1`) |
-| Limite | Non sempre disponibile con il Wi-Fi | Su portatili spesso solo con alimentazione collegata |
-| Dipendenze | PowerShell come amministratore | `sudo pmset` |
 
 Ogni comando con privilegi resta a carico dell'utente, come oggi.
 

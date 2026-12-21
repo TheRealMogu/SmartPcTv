@@ -103,7 +103,7 @@ Settings open from the gear on the home: use them with the remote, or with mouse
 - *Telecomando e telefoni* (remote and phones): pair or remove a phone.
 - *Sistema* (system): sleep timer, starting zoom for sites and reset of per-site zoom, audio output, updates, quit Salotto, suspend, shut down.
 
-Details, optional extras (large cursor, keyboard shortcut, Wake-on-LAN) and data files: [docs/MANUALE.md](docs/MANUALE.md) (Italian).
+Details, optional extras (large cursor, keyboard shortcut) and data files: [docs/MANUALE.md](docs/MANUALE.md) (Italian).
 
 ## Updating
 

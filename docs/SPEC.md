@@ -48,7 +48,7 @@ iPhone (PWA)  --WebSocket-->  Server locale (Node)  -->  Chrome (profilo dedicat
   - `/api/icon/:id` icona del sito (cache locale).
   - `/ws` canale comandi e aggiornamenti live.
   - `/api/background` sfondo (5.7 e 6.5): lettura, salvataggio, caricamento foto.
-  - `/api/system` stato del PC per la schermata Sistema: indirizzo MAC, IP, sospensione (5.7).
+  - `/api/system` stato del PC per la schermata Sistema: IP, sospensione, timer (5.7).
 - **Dati**: `~/.config/salotto/sites.json`, scritto in modo atomico. Campi: `id`, `name`, `url`, `iconPath`, `order`, più per i siti a dominio dinamico (5.6): `dynamic` (bool), `lastGoodUrl`, `history[]` (storico, vedi 5.6), `fallbackUrls[]`, `referencePages[]`, `domainPattern`, `signature`, `lastResolvedAt`.
 - **Altri file in `~/.config/salotto/`**: `settings.json` (sensibilità del trackpad, sfondo, accento), `devices.json` e `local.token` (dispositivi abbinati, 5.5), `background.jpg` (foto di sfondo, 6.5), `tlds.txt` (elenco IANA in cache, 5.6).
 - **Aggiornamento live**: quando cambio i siti dal telefono, la home sulla TV si aggiorna subito via WebSocket.
@@ -183,7 +183,7 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 **Sospendi (dal telefono)**
 
 - Comando `suspend` su `/ws` e pulsante "Sospendi" nella schermata Sistema (6.3), con conferma ("Sospendere il PC?"). Il server esegue `systemctl suspend` come utente della sessione (senza `sudo`).
-- Dopo la sospensione il telefono perde il collegamento ed entra in "Riconnessione…": è normale. Per riaccendere si usa Wake-on-LAN (sotto).
+- Dopo la sospensione il telefono perde il collegamento ed entra in "Riconnessione…": è normale. Per riaccendere serve il tasto fisico.
 
 **Sblocco automatico al risveglio** (reversibile)
 
@@ -192,25 +192,6 @@ Alcuni siti cambiano dominio spesso. Per questi, la tessera non apre un indirizz
 - Uno script `scripts/power-setup.sh apply|restore|status` salva i valori attuali e li ripristina. I comandi esatti vengono mostrati e approvati prima di eseguirli.
 - Compromesso: chi ha accesso fisico alla macchina ha la sessione. Su un PC da salotto è accettabile.
 - Portachiavi: con il login automatico non viene sbloccato. Deciso: Chrome parte sempre con `--password-store=basic` (5.1), quindi i login non dipendono dal portachiavi.
-
-**Wake-on-LAN**
-
-- Prerequisito nel BIOS/UEFI: attivare "Wake on LAN" / "Power on by PCIe". Non si può fare dal sistema.
-- Verifica scheda di rete (interfaccia `enp1s0` su questo PC): `sudo ethtool enp1s0 | grep Wake-on` deve mostrare `g` in `Supports Wake-on`.
-- Abilitazione persistente, una delle due, mostrata e approvata prima:
-  - **NetworkManager** (consigliata): `nmcli -t -f NAME,DEVICE connection show --active` per trovare il nome della connessione, poi `nmcli connection modify "<nome>" 802-3-ethernet.wake-on-lan magic` e `nmcli connection up "<nome>"`.
-  - **systemd (file `.link`)**: `/etc/systemd/network/50-wol.link` con `[Match]` sul `MACAddress` e `[Link]` con `WakeOnLan=magic`, poi riavvio.
-- Funziona dalla sospensione. Da spento (S5) dipende dal BIOS. Solo su cavo Ethernet.
-- Reversibile: `nmcli connection modify "<nome>" 802-3-ethernet.wake-on-lan default` (o rimozione del file `.link`).
-
-**Wake-on-LAN dall'iPhone**
-
-- Una PWA **non può** inviare il pacchetto magico: il browser non ha accesso a socket UDP né al broadcast di rete.
-- Alternative:
-  - un'app Wake-on-LAN dall'App Store (inserisci MAC, indirizzo di broadcast e porta UDP 9);
-  - la funzione Wake-on-LAN del router, se ce l'ha (di solito nella sua pagina web o app).
-- Il server può aiutare: la schermata Sistema mostra **indirizzo MAC, IP e indirizzo di broadcast** (letti da `/sys/class/net/<interfaccia>/address` e dalla configurazione di rete, via `GET /api/system`), con pulsante "Copia". Con il PC sospeso il server non risponde, quindi la PWA salva gli ultimi valori nella memoria locale del telefono, e va aperta almeno una volta prima di sospendere.
-- Valutazione: sì, conviene esporlo (costa poco, evita di cercare il MAC a mano). Resta protetto dal token (5.5).
 
 ## 6. Design
 
@@ -266,7 +247,7 @@ PWA a schermo intero (`display: standalone`), tema scuro, aree sicure rispettate
 
 - Titolo "Impostazioni" (32 px, 700), "Fine" a destra. Lista in una superficie arrotondata, righe da almeno 56 px: **I miei siti** (Gestione siti), **Sfondo** (6.5), **Trackpad**, **Vibrazione** (solo sul telefono), **Dispositivi** (5.5), **Sistema**.
 - **Sul PC** (`/app`): la stessa app, con contenuto centrato di larghezza massima 560 px e barra Home in alto. Mouse e tastiera: Tab/Maiusc+Tab scorrono i controlli (focus con contorno bianco 3 px), Invio conferma un modulo, Esc chiude il foglio aperto o torna indietro. I siti si riordinano trascinando la maniglia col mouse o con le frecce su/giù quando la maniglia ha il focus.
-- **Sistema**: pulsante "Sospendi" (con conferma), indirizzo MAC, IP e broadcast con "Copia" e nota su Wake-on-LAN, elenco dei dispositivi abbinati (5.5).
+- **Sistema**: pulsante "Sospendi" (con conferma), elenco dei dispositivi abbinati (5.5).
 
 **Schermata Gestione siti** (da Impostazioni, riga "I miei siti")
 
@@ -305,7 +286,7 @@ Schermata "Sfondo" nell'app del telefono (da Impostazioni). Lo sfondo vale per l
 - Sito non raggiungibile: Chrome mostra il suo errore; Home e Indietro devono funzionare comunque.
 - Dominio dinamico non risolto: sulla TV "Non trovo l'indirizzo giusto", sul telefono i pulsanti "Riprova" e "Modifica indirizzi". Niente apertura di indirizzi non verificati.
 - Se Chrome si chiude, il server lo riapre sulla home.
-- Dopo "Sospendi" il telefono mostra "Riconnessione…" finché il PC non si risveglia (Wake-on-LAN).
+- Dopo "Sospendi" il telefono mostra "Riconnessione…" finché il PC non si risveglia.
 - Foto di sfondo non valida o troppo grande: messaggio chiaro sul telefono, lo sfondo precedente resta.
 
 ## 8. Avvio automatico
@@ -324,7 +305,7 @@ Ogni fase si chiude con una verifica che posso fare io.
 3. **App telefono**: trackpad, tastiera, collegamento con token e QR.
 4. **Gestione siti e domini dinamici**: aggiungi, rimuovi, riordina, icone automatiche, aggiornamento live sulla TV, risoluzione dinamica completa (5.6) con elenco IANA e ricerca automatica.
 5. **Sfondo** (6.5): schermata Sfondo, tinte e foto, sfocatura e oscuramento, anteprima live sulla TV, controllo del contrasto.
-6. **Icona, istanza unica, Sospendi, Wake-on-LAN e rifinitura** (5.7): file `.desktop`, `salotto-launch`, lock file, comando e pulsante Sospendi, sblocco automatico, Wake-on-LAN con schermata Sistema, avvio automatico, errori, riconnessione, README.
+6. **Icona, istanza unica, Sospendi e rifinitura** (5.7): file `.desktop`, `salotto-launch`, lock file, comando e pulsante Sospendi, sblocco automatico, schermata Sistema, avvio automatico, errori, riconnessione, README.
 
 ## 10. Criteri di accettazione
 
@@ -337,7 +318,7 @@ Ogni fase si chiude con una verifica che posso fare io.
 - Un sito a dominio dinamico, con il suo vecchio indirizzo non più valido, si apre comunque sul dominio giusto in meno di 10 s, e non apre mai un dominio la cui firma non combacia.
 - Lo sfondo scelto dal telefono compare subito in anteprima sulla TV, resta dopo il riavvio e il testo mantiene almeno 4.5:1 di contrasto.
 - Dall'icona nel menu parte tutto; un secondo clic non crea un secondo server né un secondo Chrome.
-- "Sospendi" dal telefono mette a riposo il PC; con Wake-on-LAN (app o router) si risveglia, senza schermata di blocco, e il telefono si ricollega da solo.
+- "Sospendi" dal telefono mette a riposo il PC; col tasto fisico si risveglia, senza schermata di blocco, e il telefono si ricollega da solo.
 
 ## 11. Decisioni
 
@@ -347,5 +328,4 @@ Ancora aperte (da chiedermi, non da assumere):
 
 
 - Per i siti dinamici: firma e pagine di riferimento (le fornisco io per ogni sito). Le estensioni non servono più: si usa l'elenco IANA completo.
-- App Wake-on-LAN per iPhone o funzione del router: da scegliere.
 - Icone sul desktop: serve un'estensione di GNOME, da decidere se installarla.

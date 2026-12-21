@@ -304,7 +304,7 @@ async function openPairing() {
 function confirmPower(action) {
   const text = {
     quit: ["Uscire da Salotto?", "Si chiude solo l'applicazione. Il PC resta acceso.", "Esci", "primary"],
-    suspend: ["Sospendere il mini PC?", "Il PC si addormenta. Lo riaccendi dal telefono.", "Sospendi", "primary"],
+    suspend: ["Sospendere il mini PC?", "Il PC si addormenta. Per riaccenderlo serve il tasto fisico.", "Sospendi", "primary"],
     poweroff: ["Spegnere il PC?", "Per riaccenderlo serve il tasto fisico.", "Spegni", "danger"],
   }[action];
   const panel = el("div", "panel");
@@ -336,7 +336,7 @@ function openPower() {
     return b;
   };
   menu.append(
-    item("suspend", "Sospendi", "Il PC si addormenta, lo riaccendi dal telefono"),
+    item("suspend", "Sospendi", "Il PC si addormenta. Per riaccenderlo serve il tasto fisico"),
     item("quit", "Esci da Salotto", "Chiude solo l'applicazione, il PC resta acceso"),
     item("poweroff", "Spegni il PC", "Spegne il computer. Per riaccenderlo serve il tasto fisico", true),
   );

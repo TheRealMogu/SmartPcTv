@@ -8,9 +8,8 @@ Non sono promesse: sono le cose che hanno più senso dopo che la v1 è in uso qu
 - **Cronologia e ultimo sito.** Ricordare l'ultimo sito aperto e proporlo in cima alla home.
 - **Appunti.** Incollare sul PC un testo copiato sul telefono (indirizzi, codici).
 
-## Accensione e rete
+## Rete
 
-- **Wake-on-LAN da un dispositivo sempre acceso.** Un Raspberry Pi o il router che invia il pacchetto magico e offre una paginetta raggiungibile dal telefono, così il PC si accende senza app dedicate.
 - **HTTPS in rete locale.** Un certificato locale fidato (per esempio con `mkcert`) per avere Wake Lock vero sull'iPhone e togliere il ripiego.
 - **Rilevare il cambio di rete.** Aggiornare da soli QR e indirizzo se il router cambia l'IP (oggi si controlla ogni 30 secondi).
 
@@ -27,5 +26,5 @@ Non sono promesse: sono le cose che hanno più senso dopo che la v1 è in uso qu
 - **Versione per Windows e Mac.** Il server e le app sono già portabili; vanno sostituiti i pezzi di sistema: input (ydotool → SendInput su Windows, CGEvent su Mac), volume, sospensione e spegnimento, icona di avvio e avvio automatico, cursore grande.
 - **Aggiornamento automatico dei siti dinamici.** Controllare in background (non solo al clic) i siti dinamici più usati e avvisare quando cambiano indirizzo.
 - **Backup e ripristino.** Esportare siti, sfondo e impostazioni in un file e reimportarli su un'altra macchina.
-- **Pagina di diagnosi.** Una schermata che controlla ydotool, `/dev/uinput`, Chrome, rete e Wake-on-LAN e dice cosa manca.
+- **Pagina di diagnosi.** Una schermata che controlla ydotool, `/dev/uinput`, Chrome e rete e dice cosa manca.
 - **Voce e ricerca.** Dettare il testo dal telefono verso la pagina (la tastiera di iOS ha già il microfono) e una ricerca unica tra i siti.

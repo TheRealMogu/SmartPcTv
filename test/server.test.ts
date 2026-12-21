@@ -54,7 +54,7 @@ async function startServer(base: string, lenient: boolean) {
   const r = await buildServer({
     store, settings, devices: dev, pairings: pair, tlds, opener, port: p, quit: async () => {}, iconDir: join(base, "icons"),
     ...(lenient ? { limiter: new FailureLimiter(100000), globalLimiter: new FailureLimiter(100000) } : {}),
-    lan: () => (lanIp ? { iface: "eth0", ip: lanIp, mac: "00:00:00:00:00:00", netmask: "255.255.255.0", broadcast: "0.0.0.0" } : null),
+    lan: () => (lanIp ? { ip: lanIp } : null),
   });
   return { port: p, running: r, devices: dev, pairings: pair };
 }

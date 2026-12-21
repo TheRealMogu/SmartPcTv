@@ -111,5 +111,4 @@ Passi facoltativi, ognuno reversibile (vedi README):
   npm run cursor:big        cursore grande da divano
   npm run shortcut:apply    scorciatoia Ctrl+Alt+H per la home
   npm run power:apply       niente blocco schermo al risveglio
-  npm run wol:apply         Wake-on-LAN permanente sulla scheda via cavo
 FINE

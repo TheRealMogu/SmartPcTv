@@ -103,7 +103,7 @@ Le impostazioni si aprono dalla rotellina sulla home: si usano con il telecomand
 - *Telecomando e telefoni*: abbina o rimuovi un telefono.
 - *Sistema*: timer di sospensione, zoom di partenza dei siti e azzeramento degli zoom per sito, uscita audio, aggiornamenti, *Esci da Salotto*, sospendi, spegni.
 
-Dettagli, funzioni facoltative (cursore grande, scorciatoia da tastiera, Wake-on-LAN) e file di dati: [docs/MANUALE.md](docs/MANUALE.md).
+Dettagli, funzioni facoltative (cursore grande, scorciatoia da tastiera) e file di dati: [docs/MANUALE.md](docs/MANUALE.md).
 
 ## Aggiornamento
 

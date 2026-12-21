@@ -66,13 +66,10 @@ Ognuna salva il valore di prima e lo rimette con `restore`.
 | `npm run cursor:big` / `cursor:restore` | cursore grande (48) per vederlo dal divano |
 | `npm run shortcut:apply` / `shortcut:restore` | scorciatoia GNOME Ctrl+Alt+H per la home |
 | `npm run power:apply` / `power:restore` / `power:status` | niente blocco schermo al risveglio dalla sospensione |
-| `npm run wol:apply` / `wol:restore` / `wol:status` | Wake-on-LAN permanente (`magic`) sul profilo via cavo di NetworkManager |
 
-**Sospendere e risvegliare**: dopo *Sospendi* il telefono mostra "Riconnessione…". Per risvegliare il PC serve Wake-on-LAN: una PWA non può inviare il pacchetto, quindi serve un'app Wake-on-LAN sul telefono o la funzione del router. *Impostazioni → Sistema* mostra indirizzo, MAC e broadcast da inserire (con *Copia*). Va aperta una volta prima di sospendere: l'app ricorda gli ultimi valori. Requisiti: cavo Ethernet, "Wake on LAN" attivo nel BIOS/UEFI, `npm run wol:apply` e poi riavvio (o ricollega il cavo) perché il valore valga.
+**Sospendere e risvegliare**: dopo *Sospendi* il telefono mostra "Riconnessione…". Per risvegliare il PC serve il tasto fisico; poi il telefono si ricollega da solo.
 
 **Login automatico** (solo se vuoi che dopo un riavvio il PC arrivi da solo alla home; non serve per la sospensione): in `/etc/gdm3/daemon.conf`, sezione `[daemon]`, `AutomaticLoginEnable=true` e `AutomaticLogin=<tuo utente>`. Richiede `sudo`, quindi non lo fa nessuno script. Chi ha accesso fisico al PC trova la sessione aperta.
-
-Se NetworkManager non gestisce la scheda, in alternativa un file `/etc/systemd/network/50-wol.link` con `[Match]` sul `MACAddress` e `[Link]` con `WakeOnLan=magic`.
 
 ## Dati
 

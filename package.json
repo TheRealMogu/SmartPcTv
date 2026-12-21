@@ -24,9 +24,6 @@
     "power:apply": "scripts/power-setup.sh apply",
     "power:restore": "scripts/power-setup.sh restore",
     "power:status": "scripts/power-setup.sh status",
-    "wol:apply": "scripts/wol-setup.sh apply",
-    "wol:restore": "scripts/wol-setup.sh restore",
-    "wol:status": "scripts/wol-setup.sh status",
     "icons": "python3 scripts/make-icons.py public/app"
   },
   "dependencies": {

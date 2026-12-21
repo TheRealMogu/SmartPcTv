@@ -328,9 +328,6 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     const [canSuspend, canPowerOff] = await Promise.all([canDo("suspend"), canDo("poweroff")]);
     return {
       ip: l?.ip ?? null,
-      mac: l?.mac ?? null,
-      broadcast: l?.broadcast ?? null,
-      iface: l?.iface ?? null,
       port,
       canSuspend,
       canPowerOff,

@@ -2,11 +2,7 @@ import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 
 export interface LanInfo {
-  iface: string;
   ip: string;
-  mac: string;
-  netmask: string;
-  broadcast: string;
 }
 
 /** Interfacce virtuali (Docker, VPN, macchine virtuali): mai usate per il telefono. */
@@ -94,16 +90,6 @@ export function isPrivateAddress(addr: string): boolean {
   return false;
 }
 
-function toInt(ip: string): number {
-  return ip.split(".").reduce((n, p) => (n << 8) + Number(p), 0) >>> 0;
-}
-function toIp(n: number): string {
-  return [24, 16, 8, 0].map((s) => (n >>> s) & 255).join(".");
-}
-export function broadcastOf(ip: string, netmask: string): string {
-  return toIp((toInt(ip) | ~toInt(netmask)) >>> 0);
-}
-
 function defaultRouteIface(): string | null {
   try {
     for (const line of readFileSync("/proc/net/route", "utf8").split("\n").slice(1)) {
@@ -127,7 +113,7 @@ export function lanInfo(): LanInfo | null {
     for (const a of ifaces[name] ?? []) {
       if (a.family !== "IPv4" || a.internal || !isPrivateV4(a.address)) continue;
       if (wanted && a.address !== wanted) continue;
-      return { iface: name, ip: a.address, mac: a.mac, netmask: a.netmask, broadcast: broadcastOf(a.address, a.netmask) };
+      return { ip: a.address };
     }
   }
   return null;

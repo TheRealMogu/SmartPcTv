@@ -25,7 +25,7 @@ export function siteFormScreen(params) {
   const prevCap = h("div", { class: "cap" }, "Anteprima. L'icona vera arriva dopo il salvataggio, altrimenti resta la sigla.");
   const dyn = h("input", { type: "checkbox", "aria-label": "Dominio dinamico" });
   const siteNav = h("input", { type: "checkbox", "aria-label": "Usa navigazione del sito" });
-  const zoom = h("select", { "aria-label": "Zoom" }, ...[100, 125, 150, 175, 200].map((z) => h("option", { value: String(z) }, `${z}%`)));
+  const zoom = h("select", { "aria-label": "Zoom" }, ...[90, 100, 110, 125, 150, 175, 200].map((z) => h("option", { value: String(z) }, `${z}%`)));
   const signature = h("input", { type: "text", placeholder: "Parole che compaiono nel sito", autocomplete: "off", autocapitalize: "none", spellcheck: "false", "aria-label": "Firma" });
   const pattern = h("input", { type: "text", placeholder: "nomesito\\.[a-z]{2,}", autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Schema del dominio" });
   const fallback = h("textarea", { rows: 3, placeholder: "Un indirizzo per riga", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Indirizzi di riserva" });

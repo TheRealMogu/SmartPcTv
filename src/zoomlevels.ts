@@ -1,5 +1,5 @@
 /** Livelli offerti (percentuale). Gli stessi del modulo del sito e dei tasti + e − del telefono. */
-export const ZOOMS = [100, 125, 150, 175, 200] as const;
+export const ZOOMS = [90, 100, 110, 125, 150, 175, 200] as const;
 
 export function normalizeZoom(v: unknown): number {
   return typeof v === "number" && (ZOOMS as readonly number[]).includes(v) ? v : 100;

@@ -3,7 +3,7 @@
 // Saltata se non c'è un Chrome/Chromium.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import { findChrome, realChrome } from "./helpers.js";
 
@@ -32,7 +32,7 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
       const m = JSON.parse(String(raw));
       if (m.type === "auth") return ws.send(JSON.stringify({ type: "state", sites: [], settings: { sensitivity: 5 }, screenWidth: 1920, pairedPhones: 1 }));
       got.push(m);
-      if (m.type === "zoom") ws.send(JSON.stringify({ type: "result", cmd: "zoom", ok: true, percent: m.dir > 0 ? 175 : 125 }));
+      if (m.type === "zoom") ws.send(JSON.stringify({ type: "result", cmd: "zoom", ok: true, percent: m.reset ? 150 : m.dir > 0 ? 175 : 125 }));
       if (m.type === "volume") ws.send(JSON.stringify({ type: "result", cmd: "volume", ok: true, percent: 50 }));
       if (m.type === "nav" && m.action === "dir" && edge) ws.send(JSON.stringify({ type: "result", cmd: "nav", ok: true, edge: true }));
     });
@@ -68,9 +68,10 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
     await wait(200);
     got.length = 0;
 
-    await t.test("schermata: solo stato, superficie e sette tasti; nulla del telecomando vecchio", async () => {
-      assert.deepEqual(await ev(`[...document.querySelectorAll(".remote button")].map((b) => b.getAttribute("aria-label"))`), ["Impostazioni", "Indietro", "Home", "Play/Pausa", "Tastiera", "Mouse", "Volume giù", "Volume su"]);
+    await t.test("schermata: solo stato, superficie e sette tasti; «Aa» solo con un sito aperto", async () => {
+      assert.deepEqual(await ev(`[...document.querySelectorAll(".remote button")].map((b) => b.getAttribute("aria-label"))`), ["Impostazioni", "Zoom del sito", "Indietro", "Home", "Play/Pausa", "Tastiera", "Mouse", "Volume giù", "Volume su"]);
       assert.equal(await ev(`document.querySelectorAll(".quick, .seg, .dpad, .rtoast, .rpanel, .zoom").length`), 0);
+      assert.equal(await ev(`document.querySelector(".aa").checkVisibility()`), false, "sulla home «Aa» non c'è");
       assert.ok(await ev(`document.querySelector(".surf").getBoundingClientRect().height > 400`));
       assert.equal(await ev("document.documentElement.scrollWidth <= innerWidth"), true);
     });
@@ -207,6 +208,44 @@ test("telecomando su Chrome vero con tocchi", { skip: bin ? false : "nessun Chro
       assert.equal(await ev(`document.querySelector("#sheet .kzoom").hidden`), true, "tornati alla home la riga sparisce");
       await ev(`[...document.querySelectorAll("#sheet button")].find((b) => b.textContent === "Chiudi").click()`);
       assert.deepEqual(await take(), []);
+      assert.deepEqual(await ev("errori"), []);
+    });
+
+    await t.test("«Aa»: −, livello e + con un colpetto a scatto, nessun gesto sulla TV; ai limiti il tasto si spegne; alla home si chiude", async () => {
+      const state = (site: string | null, z: number) => (client!.send(JSON.stringify({ type: "state", sites: [], settings: { sensitivity: 5 }, screenWidth: 1920, pairedPhones: 1, currentSiteId: site, currentZoom: z, zoom: { start: 150, sites: 0 } })), wait(100));
+      const level = () => ev<string>(`document.querySelector(".zoom-sheet .level").textContent`);
+      const press = async (sel: string) => {
+        const [x, y] = await ev<P>(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+        await touch("touchStart", [x, y]);
+        await touch("touchEnd");
+      };
+      await state("s1", 150);
+      await ticks();
+      await press(".aa");
+      assert.deepEqual(await take(), [], "il tocco su «Aa» non è un OK");
+      assert.equal(await ticks(), 1);
+      assert.equal(await level(), "150%");
+      await press(".zoom-sheet [aria-label=Ingrandisci]");
+      assert.deepEqual(await take(), [{ type: "zoom", dir: 1 }]);
+      assert.equal(await level(), "175%");
+      assert.equal(await ticks(), 1);
+      await press(".zoom-sheet [aria-label=Rimpicciolisci]");
+      assert.equal(await ticks(), 1);
+      await press(".zoom-sheet .level");
+      assert.deepEqual(await take(), [{ type: "zoom", dir: -1 }, { type: "zoom", reset: true }]);
+      assert.equal(await level(), "150%");
+      assert.equal(await ticks(), 1);
+      await state("s1", 200);
+      await press(".zoom-sheet [aria-label=Ingrandisci]");
+      assert.deepEqual(await take(), [], "al massimo + è spento");
+      assert.equal(await ticks(), 0);
+      if (process.env.SALOTTO_SCATTI) {
+        const { data } = (await cdp("Page.captureScreenshot", { format: "png" })) as { data: string };
+        await writeFile(`${process.env.SALOTTO_SCATTI}/telefono-zoom.png`, Buffer.from(data, "base64"));
+      }
+      await state(null, 100);
+      assert.equal(await ev(`document.getElementById("sheet").hidden`), true);
+      assert.equal(await ev(`document.querySelector(".aa").checkVisibility()`), false);
       assert.deepEqual(await ev("errori"), []);
     });
 

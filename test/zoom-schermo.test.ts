@@ -1,7 +1,7 @@
 // Zoom sullo SCHERMO VERO: finestra a schermo intero lanciata come fa Salotto, profilo temporaneo. Serve perché in
 // headless (e nelle misure lette dalla pagina) uno zoom che rimpicciolisce il riquadro della pagina sembra giusto.
 // Si controllano la larghezza vera del riquadro e, dove c'è Xwayland/X11 con ImageMagick, i pixel della finestra.
-// Saltata se non c'è uno schermo, o con SALOTTO_NO_SCHERMO=1. Con SALOTTO_SCATTI=<cartella> salva le immagini.
+// Parte solo con SALOTTO_SCHERMO=1 (apre una finestra a schermo intero); saltata se non c'è uno schermo. Con SALOTTO_SCATTI=<cartella> salva le immagini.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -18,7 +18,7 @@ const has = (cmd: string) => {
 const pixels = !!process.env.DISPLAY && has("xwininfo") && has("import");
 const skip =
   process.platform !== "linux" ? "solo su Linux"
-  : process.env.SALOTTO_NO_SCHERMO ? "SALOTTO_NO_SCHERMO impostata"
+  : process.env.SALOTTO_SCHERMO !== "1" ? "si attiva con SALOTTO_SCHERMO=1: apre un Chrome di prova a schermo intero"
   : !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY ? "nessuno schermo (DISPLAY e WAYLAND_DISPLAY assenti): lo zoom sulla finestra vera NON è stato provato"
   : !bin ? "nessun Chrome/Chromium trovato"
   : false;
@@ -87,14 +87,14 @@ test("zoom sullo schermo vero: a 100, 150 e 200 la pagina riempie la finestra e 
       const run = (x: number, y: number, dx: number) => { let n = 0; while (n < w && red(x + n * dx, y)) n++; return n; };
       return [run(0, 2, 1), run(w - 1, 2, -1), run(0, h - 3, 1), run(w - 1, h - 3, -1)];
     };
-    const check = async (label: string, percent: number, base: { w: number; dpr: number }, screenPixels = true) => {
+    const check = async (label: string, percent: number, base: { w: number; dpr: number }, screenPixels = true, box = true) => {
       await until((base.dpr * percent) / 100);
       const r = await read();
       const why = `${label}: ${JSON.stringify(r)}`;
       assert.ok(Math.abs(r.dpr / base.dpr - percent / 100) < 0.01, why);
       assert.ok(Math.abs(r.w - base.w / (percent / 100)) <= 2, `il sito vede una finestra più stretta. ${why}`);
       assert.equal(r.over, false, `niente scorrimento orizzontale. ${why}`);
-      assert.ok(Math.abs(r.box - base.w * base.dpr) <= 2, `il riquadro della pagina occupa tutta la finestra. ${why}`);
+      if (box) assert.ok(Math.abs(r.box - base.w * base.dpr) <= 2, `il riquadro della pagina occupa tutta la finestra. ${why}`);
       if (pixels && screenPixels) {
         const side = (MARK * base.dpr * percent) / 100;
         let got: number[] = [];
@@ -140,12 +140,38 @@ test("zoom sullo schermo vero: a 100, 150 e 200 la pagina riempie la finestra e 
 
     // Riavvio di Salotto con la pagina aperta: Chrome ha uno zoom sbagliato, il nuovo avvio lo rimette.
     stopOverlay();
-    const { applyZoom } = await import("../src/zoom.js");
+    const { applyZoom, openBrowserLink, resetZoom } = await import("../src/zoom.js");
     await applyZoom(100);
     await until(base.dpr);
     opener = newOpener();
     stopOverlay = follow(opener);
     await check("dopo il riavvio", 200, base);
+
+    // Ripiego: si finge che chrome://settings non accetti più lo zoom. La pagina deve riempire comunque la finestra.
+    stopOverlay();
+    const broken = async () => {
+      const l = await openBrowserLink();
+      return { ...l, send: (m: string, p?: Record<string, unknown>, s?: string) => (String(p?.expression).includes("setDefaultZoom(") ? Promise.resolve({ result: { value: false } }) : l.send(m, p, s)) };
+    };
+    for (const p of [150, 100]) {
+      assert.equal(await applyZoom(p, broken), "emulazione");
+      await check(`ripiego ${p}`, p, base, true, false);
+    }
+    assert.equal(await applyZoom(150, broken), "emulazione");
+    await real.open("/altra", "localhost");
+    await check("ripiego dopo un link", 150, base, true, false);
+    const win = (await real.cdp("Browser.getWindowForTarget")) as { windowId: number };
+    await real.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } });
+    await sleep(300);
+    await real.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { width: 1400, height: 900 } });
+    await sleep(3000); // il controllo della finestra gira ogni 2 s
+    await real.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "fullscreen" } });
+    await sleep(3000);
+    await check("ripiego dopo due cambi di finestra", 150, base, true, false);
+    resetZoom();
+    assert.equal(await applyZoom(200), "chrome", "tornato lo zoom di Chrome, il ripiego non serve più");
+    await check("fine del ripiego", 200, base);
+    stopOverlay = follow(opener);
 
     // Finestra ridotta: la pagina la segue senza richiamare nulla.
     const { windowId } = (await real.cdp("Browser.getWindowForTarget")) as { windowId: number };

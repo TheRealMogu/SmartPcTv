@@ -23,6 +23,7 @@ import { listSinks, setDefaultSink } from "./audio.js";
 import { readFileSync } from "node:fs";
 import { FailureLimiter, normalizeBackground } from "./settings.js";
 import { ZOOMS } from "./zoomlevels.js";
+import { showZoomHud } from "./zoomhud.js";
 import { Opener, realResolverDeps } from "./opener.js";
 import type { TldStore } from "./tlds.js";
 import { registerSiteRoutes } from "./routes/sites.js";
@@ -138,7 +139,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
   const qrReadyAt = () => (seed.devices.phones().length > 0 ? startedAt + qrGraceMs : startedAt);
   if (qrGraceMs > 0) setTimeout(() => ctx.pushState(), qrGraceMs + 50).unref?.();
   const opener =
-    seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv") }, undefined, undefined, seed.settings);
+    seed.opener ?? new Opener(seed.store, realResolverDeps(seed.tlds), { notice: (message) => ctx.broadcast({ type: "notice", message }, "tv"), zoomed: (p) => void showZoomHud(p) }, undefined, undefined, seed.settings, undefined, true);
   const ctx: Context = {
     ...seed,
     resolve: (site) => opener.resolve(site),
@@ -561,7 +562,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
         return;
       }
       case "zoom": {
-        const dir = msg.dir === 1 ? 1 : msg.dir === -1 ? -1 : 0;
+        const dir = msg.reset === true ? "reset" : msg.dir === 1 ? 1 : msg.dir === -1 ? -1 : 0;
         if (!dir) return;
         try {
           const percent = await opener.adjustZoom(dir);

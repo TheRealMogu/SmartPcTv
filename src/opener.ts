@@ -23,6 +23,8 @@ export function realResolverDeps(tlds: TldStore): ResolverDeps {
 
 export interface OpenHooks {
   notice(message: string): void;
+  /** Zoom cambiato dal telefono: il livello si mostra un momento sulla TV. */
+  zoomed?(percent: number): void;
 }
 
 /** Dove si ricordano gli zoom per dominio (in Salotto: `SettingsStore`). */
@@ -68,6 +70,7 @@ export class Opener {
     private readonly prefs: ZoomPrefs = memoryZoomPrefs(),
     /** Indirizzo della pagina aperta adesso (può essere un altro dominio, dopo un link). */
     private readonly pageUrl: () => Promise<string | null> = currentUrl,
+    private readonly verifyAtStart = false,
   ) {}
 
   /** Zoom della pagina aperta (100 sulla home). */
@@ -76,19 +79,20 @@ export class Opener {
   }
 
   /**
-   * Tasti + e −: cambia lo zoom della pagina aperta e lo ricorda per il suo dominio.
+   * Tasti + e −: cambia lo zoom della pagina aperta e lo ricorda per il suo dominio. `"reset"`: torna al predefinito.
    * Ritorna il nuovo livello o null se la TV è sulla home.
    */
-  async adjustZoom(dir: 1 | -1): Promise<number | null> {
+  async adjustZoom(dir: 1 | -1 | "reset"): Promise<number | null> {
     if (!this.current()) return null;
     // Dopo un link la pagina può essere su un altro dominio: vale quello vero, letto dal browser.
     const url = await this.pageUrl().catch(() => null);
     if (url && isHomeUrl(url)) return null;
     const key = zoomKey(url) ?? this.currentKey;
     this.currentKey = key;
-    const next = stepZoom(this.prefs.zoomFor(key), dir);
+    const next = dir === "reset" ? this.prefs.zoomFor(null) : stepZoom(this.prefs.zoomFor(key), dir);
     if (key) await this.prefs.setSiteZoom(key, next);
     await this.queueZoom(next);
+    this.hooks.zoomed?.(next);
     this.onChanged?.();
     return next;
   }
@@ -135,6 +139,7 @@ export class Opener {
     this.seen = home ? null : url;
     const last = (this.lastPage = {});
     if (fresh) this.applied = null;
+    if (home && this.verifyAtStart) await this.checkZoom();
     const percent = home ? 100 : this.prefs.zoomFor(key);
     const moved = !home && this.currentId !== null && this.currentKey !== key;
     if (moved) this.currentKey = key;
@@ -142,6 +147,27 @@ export class Opener {
     if (moved) this.onChanged?.();
   }
   private lastPage: object | null = null;
+  private checked = false;
+
+  /**
+   * Controllo all'avvio, una volta sola, con la TV sulla home: zoom di prova e subito ritorno a 100. `applyZoom` misura
+   * la pagina: se un aggiornamento di Chrome ha rotto lo zoom si sa adesso, dal log, e i siti usano il ripiego.
+   */
+  private async checkZoom(): Promise<void> {
+    if (this.checked) return;
+    this.checked = true;
+    const run = this.zoomQueue.then(async () => {
+      this.applied = null;
+      try {
+        console.log(`[zoom] controllo all'avvio: ${(await this.zoom(150)) === "emulazione" ? "zoom di Chrome non funzionante, uso l'emulazione" : "zoom di Chrome a posto"}`);
+      } finally {
+        await this.zoom(100);
+        this.applied = 100;
+      }
+    });
+    this.zoomQueue = run.catch(() => {});
+    await run.catch((e: Error) => console.error(`[zoom] controllo all'avvio non riuscito: ${e.message}`));
+  }
 
   current(): Site | undefined {
     return this.currentId ? this.store.get(this.currentId) : undefined;

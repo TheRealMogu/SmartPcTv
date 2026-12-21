@@ -388,10 +388,10 @@ test("/app (impostazioni sul PC) e /tv si servono; nessun codice nelle pagine", 
   }
 });
 
-test("zoom: il modulo accetta solo 100-200 a scatti; vale per il dominio del sito; partenza 150", async () => {
+test("zoom: il modulo accetta solo 90-200 a scatti; vale per il dominio del sito; partenza 150", async () => {
   const sites = (await http("GET", "/api/sites", { token: pcToken() })).body as Array<{ id: string }>;
   const id = sites[0]!.id;
-  for (const bad of [110, 250, 0, "150", null, 150.5]) {
+  for (const bad of [115, 250, 0, "150", null, 150.5]) {
     const r = await http("PUT", `/api/sites/${id}`, { token: pcToken(), json: { zoom: bad } });
     assert.equal(r.status, 400, String(bad));
   }
@@ -455,7 +455,7 @@ test("WebSocket: apertura sito → zoom di partenza; + e − cambiano lo zoom de
   assert.equal(zoomed.at(-1), 175);
 
   // Impostazioni TV: livello di partenza e azzeramento (riapplicati alla pagina aperta).
-  for (const bad of [110, "125", null, 300]) assert.equal((await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: bad } })).status, 400, String(bad));
+  for (const bad of [115, "125", null, 300]) assert.equal((await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: bad } })).status, 400, String(bad));
   assert.equal((await http("PUT", "/api/settings", { token: pcToken(), json: { zoomStart: 125 } })).status, 200);
   await wait(() => lastState().zoom.start === 125);
   assert.equal(lastState().currentZoom, 175, "il dominio con uno zoom proprio resta com'è");

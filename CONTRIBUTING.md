@@ -18,7 +18,7 @@ Grazie per l'interesse. Il progetto è piccolo: poche regole.
 ## Modifiche
 
 1. Crea un ramo e fai commit piccoli.
-2. `npm run typecheck` e `npm test` devono passare. Se c'è uno schermo, `npm test` apre per una decina di secondi un Chrome di prova a schermo intero (`test/zoom-schermo.test.ts`); con `SALOTTO_NO_SCHERMO=1` si salta.
+2. `npm run typecheck` e `npm test` devono passare. Se tocchi lo zoom, lancia anche `SALOTTO_SCHERMO=1 npx tsx --test test/zoom-schermo.test.ts`: apre per circa mezzo minuto un Chrome di prova a schermo intero (di norma è saltata).
 3. Ogni correzione di un difetto porta una prova di regressione.
 4. Non riscrivere la storia di un ramo già pubblicato.
 

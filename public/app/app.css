@@ -177,6 +177,7 @@ body.pc .scroll { padding-right: 4px; }
 .surf .tag { position: absolute; left: 16px; top: 16px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; display: flex; align-items: center; pointer-events: none; }
 .surf .hint { position: absolute; left: 0; right: 0; bottom: 20px; text-align: center; font-size: 14px; color: var(--text-3); pointer-events: none; }
 .surf.mouse .hint { color: var(--text-2); }
+.surf .aa { position: absolute; right: 12px; top: 12px; width: 44px; height: 44px; border: 0; border-radius: 22px; padding: 0; background: var(--border); color: var(--text-2); font-size: 16px; font-weight: 600; }
 .keys { display: grid; gap: 12px; flex: none; }
 .keys.big { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .keys.small { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -197,5 +198,10 @@ body.pc .scroll { padding-right: 4px; }
 .sheet.kbd .kzoom .v { font-size: 15px; color: var(--text-2); min-width: 52px; text-align: right; }
 .sheet.kbd .kzoom .opts { display: flex; gap: 8px; }
 .sheet.kbd .kzoom .opt { width: 52px; height: 44px; border-radius: 14px; border: 0; background: var(--border); color: var(--text); font-size: 22px; font-weight: 600; }
+.zoom-sheet .steps { display: grid; grid-template-columns: 72px 1fr 72px; gap: 12px; }
+.zoom-sheet .steps button { height: 72px; border: 0; border-radius: 22px; background: var(--border); color: var(--text); font-size: 28px; font-weight: 600; }
+.zoom-sheet .steps .level { background: transparent; font-variant-numeric: tabular-nums; }
+.zoom-sheet .steps button:disabled { opacity: .35; }
+.zoom-sheet p { text-align: center; }
 .haptic { display: none; }
 @media (prefers-reduced-motion: reduce) { .surf, .key { transition: none; } }

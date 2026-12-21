@@ -3,55 +3,74 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyZoom, normalizeZoom, SETTINGS_URL, stepZoom, ZOOMS, type BrowserLink } from "../src/zoom.js";
+import { applyZoom, normalizeZoom, resetZoom, SETTINGS_URL, stepZoom, ZOOMS, type BrowserLink } from "../src/zoom.js";
 import { memoryZoomPrefs, Opener, type ZoomPrefs } from "../src/opener.js";
+import { hudExpression } from "../src/zoomhud.js";
 import { zoomKey } from "../src/zoomlevels.js";
 import { TV_URL } from "../src/config.js";
 import { SiteStore } from "../src/sites.js";
 
 test("livelli di zoom: solo quelli offerti, il resto vale 100", () => {
-  assert.deepEqual([...ZOOMS], [100, 125, 150, 175, 200]);
+  assert.deepEqual([...ZOOMS], [90, 100, 110, 125, 150, 175, 200]);
   assert.equal(normalizeZoom(150), 150);
-  for (const bad of [0, 110, 250, -1, "150", null, undefined, NaN]) assert.equal(normalizeZoom(bad), 100);
+  for (const bad of [0, 115, 250, -1, "150", null, undefined, NaN]) assert.equal(normalizeZoom(bad), 100);
 });
 
 test("stepZoom sale e scende di un livello e si ferma ai limiti", () => {
-  assert.equal(stepZoom(100, 1), 125);
+  assert.equal(stepZoom(100, 1), 110);
   assert.equal(stepZoom(175, 1), 200);
   assert.equal(stepZoom(200, 1), 200);
-  assert.equal(stepZoom(100, -1), 100);
+  assert.equal(stepZoom(90, -1), 90);
   assert.equal(stepZoom(150, -1), 125);
-  assert.equal(stepZoom(999, 1), 125); // valore sconosciuto = 100
+  assert.equal(stepZoom(999, 1), 110); // valore sconosciuto = 100
 });
 
-/** Un browser finto: la pagina delle impostazioni è pronta dopo `notReady` letture; `accept` = Chrome accetta lo zoom. */
-function fakeBrowser({ notReady = 0, accept = true as unknown } = {}) {
+/**
+ * Un browser finto con una pagina in una finestra da 1920. `notReady`: letture a vuoto della pagina delle impostazioni;
+ * `accept`: Chrome accetta lo zoom; `obeys`: la pagina lo segue davvero (altrimenti resta a `stuck`).
+ */
+function fakeBrowser({ notReady = 0, accept = true as unknown, obeys = true, stuck = 1 } = {}) {
+  resetZoom();
   const calls: Array<[string, Record<string, unknown> | undefined]> = [];
-  let closed = 0;
-  const open = async (): Promise<BrowserLink> => ({
-    send: async (m, p) => {
-      calls.push([m, p]);
-      if (m === "Target.createTarget") return { targetId: "T" };
-      if (m === "Target.attachToTarget") return { sessionId: "S" };
-      if (m !== "Runtime.evaluate") return {};
-      if (!String(p!.expression).startsWith("typeof")) return { result: { value: accept } };
-      if (notReady-- > 0) throw new Error("Execution context was destroyed");
-      return { result: { value: true } };
-    },
-    close: () => void closed++,
-  });
+  let links = 0;
+  let zoom = stuck;
+  const open = async (): Promise<BrowserLink> => {
+    links++;
+    return {
+      send: async (m, p) => {
+        calls.push([m, p]);
+        const ex = String(p?.expression);
+        if (m === "Target.createTarget") return { targetId: "T" };
+        if (m === "Target.getTargets") return { targetInfos: [{ targetId: "T", type: "page", url: SETTINGS_URL }, { targetId: "P", type: "page", url: "https://sito.example/" }] };
+        if (m === "Target.attachToTarget") return { sessionId: p!.targetId };
+        if (m === "Browser.getWindowForTarget") return { bounds: { width: 1920, height: 1080 } };
+        if (m === "Page.getLayoutMetrics") return { cssLayoutViewport: { clientWidth: 1920 / zoom - 15 / zoom } }; // con la barra di scorrimento
+        if (m !== "Runtime.evaluate") return {};
+        if (ex.includes("innerWidth")) return { result: { value: { w: 1920 / zoom, h: 1080 / zoom, dpr: zoom } } };
+        if (ex.startsWith("typeof")) {
+          if (notReady-- > 0) throw new Error("Execution context was destroyed");
+          return { result: { value: true } };
+        }
+        if (accept === true && obeys) zoom = Number(/setDefaultZoom\(([\d.]+), r\)/.exec(ex)![1]);
+        return { result: { value: accept } };
+      },
+      close: () => void links--,
+    };
+  };
   const factors = () => calls.map((c) => /setDefaultZoom\(([\d.]+), r\)/.exec(String(c[1]?.expression))?.[1]).filter(Boolean).map(Number);
-  return { calls, open, factors, closed: () => closed };
+  const emulated = () => calls.filter((c) => c[0] === "Emulation.setDeviceMetricsOverride").map((c) => c[1]!);
+  return { calls, open, factors, emulated, links: () => links };
 }
 
-test("applyZoom: zoom vero del browser da una scheda di sfondo, poi chiusa; mai l'emulazione dello schermo", async () => {
+test("applyZoom: zoom vero del browser da una scheda di sfondo poi chiusa, verificato sulla pagina; niente emulazione", async () => {
   const f = fakeBrowser({ notReady: 2 });
-  await applyZoom(150, f.open);
+  assert.equal(await applyZoom(150, f.open), "chrome");
   assert.deepEqual(f.calls[0], ["Target.createTarget", { url: SETTINGS_URL, background: true }]);
   assert.deepEqual(f.factors(), [1.5]);
-  assert.deepEqual(f.calls.at(-1), ["Target.closeTarget", { targetId: "T" }]);
-  assert.equal(f.closed(), 1);
-  assert.equal(f.calls.some((c) => c[0].startsWith("Emulation.")), false);
+  assert.ok(f.calls.some((c) => c[0] === "Target.closeTarget" && c[1]!.targetId === "T"));
+  assert.ok(f.calls.some((c) => c[0] === "Page.getLayoutMetrics"), "misura la pagina");
+  assert.equal(f.emulated().length, 0);
+  assert.equal(f.links(), 0);
 });
 
 test("applyZoom: 100 rimette lo zoom normale; un valore non ammesso vale 100", async () => {
@@ -61,11 +80,30 @@ test("applyZoom: 100 rimette lo zoom normale; un valore non ammesso vale 100", a
   assert.deepEqual(f.factors(), [1, 1]);
 });
 
-test("applyZoom: se Chrome rifiuta è un errore, e la scheda di servizio si chiude lo stesso", async () => {
+test("applyZoom: Chrome rifiuta -> ripiego che riempie la finestra, senza ritentare ogni volta; 100 lo toglie", async () => {
   const f = fakeBrowser({ accept: false });
-  await assert.rejects(applyZoom(200, f.open), /non ha accettato/);
-  assert.equal(f.calls.at(-1)![0], "Target.closeTarget");
-  assert.equal(f.closed(), 1);
+  try {
+    assert.equal(await applyZoom(150, f.open), "emulazione");
+    assert.deepEqual(f.emulated(), [{ width: 1280, height: 720, deviceScaleFactor: 1.5, mobile: false, scale: 1.5, dontSetVisibleSize: true }]);
+    assert.ok(f.calls.some((c) => c[0] === "Target.closeTarget"), "scheda di servizio chiusa anche dopo l'errore");
+    assert.equal(f.links(), 1, "l'emulazione vive con il suo collegamento");
+    assert.equal(await applyZoom(200, f.open), "emulazione");
+    assert.equal(f.factors().length, 1, "chrome://settings non si ritenta subito");
+    assert.equal(f.links(), 1, "una sola emulazione alla volta");
+    assert.equal(await applyZoom(100, f.open), "chrome", "la pagina è già a 100: basta togliere l'emulazione");
+    assert.equal(f.links(), 0);
+  } finally { resetZoom(); }
+});
+
+test("applyZoom: Chrome dice sì ma la pagina non cambia -> la misura se ne accorge e parte il ripiego, tenendo conto dello zoom che c'è", async () => {
+  const f = fakeBrowser({ obeys: false, stuck: 2 });
+  try {
+    assert.equal(await applyZoom(150, f.open), "emulazione");
+    const e = f.emulated()[0]!;
+    assert.equal(e.scale, 0.75);
+    assert.equal(e.deviceScaleFactor, 0.75);
+    assert.equal(Number(e.width) * 0.75, 1920, "riempie la larghezza");
+  } finally { resetZoom(); }
 });
 
 async function withOpener(fn: (o: { opener: Opener; store: SiteStore; zooms: number[]; changes: number[]; ids: string[]; prefs: ZoomPrefs; page: { url: string | null } }) => Promise<void>) {
@@ -184,3 +222,39 @@ test("il sito rimanda subito a un altro dominio: vale lo zoom di quello vero", (
     assert.deepEqual(zooms, [200]);
     assert.equal(o.currentZoom(), 200);
   }));
+
+test("controllo all'avvio: una volta sola sulla home, prova e ritorno a 100", () =>
+  withOpener(async ({ store }) => {
+    const zooms: number[] = [];
+    const o = new Opener(store, { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] }, { notice() {} },
+      async () => {}, async (p) => { zooms.push(p); return "chrome"; }, memoryZoomPrefs(150), async () => null, true);
+    await o.pageChanged(TV_URL, true);
+    assert.deepEqual(zooms.slice(0, 2), [150, 100]);
+    assert.equal(zooms.at(-1), 100);
+    const n = zooms.length;
+    await o.pageChanged(TV_URL);
+    assert.equal(zooms.length, n);
+  }));
+
+test("opener: il predefinito toglie il livello del dominio; ogni cambio dal telefono si annuncia alla TV", () =>
+  withOpener(async ({ store, ids, prefs }) => {
+    const shown: number[] = [];
+    const url = store.get(ids[0]!)!.url;
+    const o = new Opener(store, { fetchPage: async () => null, discovery: () => ({ dns: async () => [], tcp: async () => false, page: async () => false }), webSearch: async () => [], tlds: () => [] }, { notice() {}, zoomed: (p) => void shown.push(p) },
+      async () => {}, async () => {}, prefs, async () => url);
+    assert.equal(await o.adjustZoom("reset"), null, "sulla home non c'è nulla");
+    await o.open(store.get(ids[0]!)!);
+    assert.deepEqual(shown, [], "l'apertura non si annuncia");
+    await o.adjustZoom(1);
+    // Chiuso e riaperto: il livello resta.
+    o.leaveSite();
+    await o.open(store.get(ids[0]!)!);
+    assert.equal(o.currentZoom(), 175);
+    assert.equal(await o.adjustZoom("reset"), 150);
+    assert.deepEqual(shown, [175, 150]);
+  }));
+
+test("avviso dello zoom sulla TV: nell'espressione entra solo un numero", () => {
+  assert.match(hudExpression(125), /"Zoom 125%"/);
+  assert.match(hudExpression('1"; alert(1)//' as unknown as number), /"Zoom NaN%"/);
+});

@@ -1,10 +1,12 @@
 // Telecomando (design/mockup/Remoto.dc.html): stato, una superficie grande, tre tasti grandi, quattro piccoli.
+// Con un sito aperto, in un angolo della superficie, «Aa» apre lo zoom.
 import { h, icon, toast } from "../js/dom.js";
 import { go } from "../js/router.js";
 import { on, send, sendWait, store } from "../js/net.js";
 import { createRemoteSurface } from "../js/remote.js";
 import { cursorGain } from "../js/surface.js";
 import { openKeyboard } from "../js/kbsheet.js";
+import { openZoom } from "../js/zoomsheet.js";
 import { tick, tickAgain } from "../js/haptics.js";
 
 /** Interruttore Mouse: resta com'è anche passando dalle impostazioni, finché non lo si spegne. */
@@ -35,7 +37,14 @@ export function remoteScreen() {
   const status = statusLine();
   const tag = h("div", { class: "tag" }, "Mouse");
   const hint = h("div", { class: "hint" });
-  const surf = h("div", { class: "surf", role: "application", "aria-label": "Superficie del telecomando" }, tag, hint);
+  let closeZoom = () => {};
+  const zoomKey = h("button", { class: "aa", type: "button", "aria-label": "Zoom del sito", onclick: () => (tick(), (closeZoom = openZoom())) }, "Aa");
+  // Il tocco sul pulsante non è un gesto della superficie.
+  for (const t of ["touchstart", "touchmove", "touchend", "touchcancel", "mousedown"]) zoomKey.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+  const paintZoom = (st = store.state) => (zoomKey.hidden = !st?.currentSiteId);
+  paintZoom();
+  const offZoom = on("state", (st) => paintZoom(st));
+  const surf = h("div", { class: "surf", role: "application", "aria-label": "Superficie del telecomando" }, tag, zoomKey, hint);
   const mouseKey = key("Mouse", "cursor", 24, () => {
     mouse = !mouse;
     draw();
@@ -78,6 +87,8 @@ export function remoteScreen() {
     destroy() {
       rs.destroy();
       closeKeyboard();
+      closeZoom();
+      offZoom();
       status.destroy();
       offResult();
     },

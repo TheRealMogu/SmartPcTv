@@ -1,4 +1,4 @@
-# Avvia Salotto su Windows, o se c'è già lo porta in primo piano. Lo usano i collegamenti di install.ps1.
+﻿# Avvia Salotto su Windows, o se c'è già lo porta in primo piano. Lo usano i collegamenti di install.ps1.
 # SCRITTO, NON PROVATO su un Windows vero.
 $Port = if ($env:SALOTTO_PORT) { $env:SALOTTO_PORT } else { 3000 }
 $DataDir = if ($env:SALOTTO_DIR) { $env:SALOTTO_DIR } else { Join-Path $env:APPDATA 'Salotto' }

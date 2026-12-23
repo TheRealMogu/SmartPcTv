@@ -1,4 +1,4 @@
-<#
+﻿<#
 Installazione di Salotto su Windows 10/11 per l'utente corrente, dal repository già clonato.
 SCRITTO, NON PROVATO su un Windows vero.
 
@@ -90,7 +90,7 @@ if ($Uninstall) {
 Say '== Controlli'
 $Node = Find-Node
 $nodeOk = $false
-if ($Node) { $nodeOk = [int](& $Node -p 'process.versions.node.split(".")[0]') -ge 22 }
+if ($Node) { $nodeOk = [int](& $Node -p "process.versions.node.split('.')[0]") -ge 22 }
 if (-not $nodeOk) { Warn 'Node.js 22 o più recente non trovato in Programmi.'; $Priv.Add('winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements') }
 $chrome = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Google\Chrome\Application\chrome.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $chrome) { Warn 'Google Chrome non trovato.'; $Priv.Add('winget install --id Google.Chrome -e --source winget --accept-package-agreements --accept-source-agreements') }

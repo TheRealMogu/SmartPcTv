@@ -1,4 +1,4 @@
-# Ponte unico di Salotto su Windows: UN processo PowerShell sempre attivo per mouse, volume e sospensione
+﻿# Ponte unico di Salotto su Windows: UN processo PowerShell sempre attivo per mouse, volume e sospensione
 # (non uno per pressione). Legge righe da stdin (vedi src/platform/line-bridge.ts e script-pointer.ts):
 #   m DX DY | d L|R | u L|R | w DX DY          mouse, senza risposta
 #   r ID v get | r ID v set N | r ID v mute 0|1  volume → "ID PERCENTUALE MUTO" (es. "7 45 0")

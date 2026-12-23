@@ -1,4 +1,4 @@
-# Supervisore di Salotto su Windows: lo lancia l'attività pianificata «Salotto» (install.ps1).
+﻿# Supervisore di Salotto su Windows: lo lancia l'attività pianificata «Salotto» (install.ps1).
 # Codice d'uscita di Salotto:  0 = «Esci da Salotto», resta chiuso
 #                             75 = aggiornamento installato, riparte subito
 #                         altro = errore, riparte dopo 3 s (60 s se è caduto 5 volte nell'ultimo minuto)

@@ -110,19 +110,19 @@ const routes = (def: string | null, virtual: RegExp): Routes => ({ defaultInterf
 
 test("indirizzo del QR: interfacce virtuali ignorate, prima quella con la rotta predefinita", () => {
   // macOS: VPN (utun), AirDrop (awdl, llw), ponte (bridge0) prima di en0 nell'elenco.
-  const mac = { utun3: iface("10.8.0.2"), awdl0: iface("169.254.1.1"), llw0: iface("169.254.1.2"), bridge0: iface("192.168.2.1"), en1: iface("192.168.50.10"), en0: iface("192.168.1.20") };
-  assert.deepEqual(lanInfo(mac, routes("en0", DARWIN_VIRTUAL)), { ip: "192.168.1.20" });
-  assert.deepEqual(lanInfo(mac, routes(null, DARWIN_VIRTUAL)), { ip: "192.168.50.10" }, "senza rotta: la prima fisica");
-  assert.deepEqual(lanInfo(mac, routes("utun3", DARWIN_VIRTUAL)), { ip: "192.168.50.10" }, "la rotta su una VPN non conta");
+  const mac = { utun3: iface("172.16.0.2"), awdl0: iface("169.254.0.1"), llw0: iface("169.254.0.2"), bridge0: iface("172.16.0.3"), en1: iface("10.0.0.2"), en0: iface("10.0.0.1") };
+  assert.deepEqual(lanInfo(mac, routes("en0", DARWIN_VIRTUAL)), { ip: "10.0.0.1" });
+  assert.deepEqual(lanInfo(mac, routes(null, DARWIN_VIRTUAL)), { ip: "10.0.0.2" }, "senza rotta: la prima fisica");
+  assert.deepEqual(lanInfo(mac, routes("utun3", DARWIN_VIRTUAL)), { ip: "10.0.0.2" }, "la rotta su una VPN non conta");
   // Windows: Hyper-V/WSL, VMware, VirtualBox, Tailscale.
-  const win = { "vEthernet (WSL)": iface("172.20.0.1"), "VMware Network Adapter VMnet8": iface("192.168.80.1"), "VirtualBox Host-Only Network": iface("192.168.56.1"), Tailscale: iface("100.64.0.5"), "Wi-Fi": iface("192.168.1.30"), Ethernet: iface("10.0.0.40") };
-  assert.deepEqual(lanInfo(win, routes("Ethernet", WIN_VIRTUAL)), { ip: "10.0.0.40" });
-  assert.deepEqual(lanInfo(win, routes(null, WIN_VIRTUAL)), { ip: "192.168.1.30" });
+  const win = { "vEthernet (WSL)": iface("172.16.0.4"), "VMware Network Adapter VMnet8": iface("172.16.0.5"), "VirtualBox Host-Only Network": iface("172.16.0.6"), Tailscale: iface("100.64.0.1"), "Wi-Fi": iface("10.0.0.3"), Ethernet: iface("10.0.0.4") };
+  assert.deepEqual(lanInfo(win, routes("Ethernet", WIN_VIRTUAL)), { ip: "10.0.0.4" });
+  assert.deepEqual(lanInfo(win, routes(null, WIN_VIRTUAL)), { ip: "10.0.0.3" });
   // Linux: stesse regole di prima.
-  const lin = { docker0: iface("172.17.0.1"), virbr0: iface("192.168.122.1"), wlp2s0: iface("192.168.1.40"), enp1s0: iface("192.168.1.41") };
-  assert.deepEqual(lanInfo(lin, routes("enp1s0", LINUX_VIRTUAL)), { ip: "192.168.1.41" });
-  assert.deepEqual(lanInfo(lin, routes(null, LINUX_VIRTUAL)), { ip: "192.168.1.40" });
-  assert.equal(lanInfo(lin, routes(null, LINUX_VIRTUAL), "192.168.9.9"), null, "SALOTTO_LAN_IP che non c'è: nessun indirizzo");
+  const lin = { docker0: iface("172.16.0.7"), virbr0: iface("172.16.0.8"), wlp2s0: iface("10.0.0.5"), enp1s0: iface("10.0.0.6") };
+  assert.deepEqual(lanInfo(lin, routes("enp1s0", LINUX_VIRTUAL)), { ip: "10.0.0.6" });
+  assert.deepEqual(lanInfo(lin, routes(null, LINUX_VIRTUAL)), { ip: "10.0.0.5" });
+  assert.equal(lanInfo(lin, routes(null, LINUX_VIRTUAL), "10.0.0.9"), null, "SALOTTO_LAN_IP che non c'è: nessun indirizzo");
   // Nomi di un sistema non scartano interfacce fisiche degli altri.
   for (const n of ["en0", "en1", "Ethernet", "Wi-Fi", "Ethernet 2", "wlp2s0", "enp1s0", "eth0"]) {
     assert.equal(DARWIN_VIRTUAL.test(n) || WIN_VIRTUAL.test(n) || LINUX_VIRTUAL.test(n), false, n);

@@ -22,9 +22,9 @@ test(`Chrome reale lento (parte dopo ${DELAY_S} s): nessun errore, nessun second
   chmodSync(wrapper, 0o755);
   process.env.SALOTTO_DIR = join(dir, "dati");
   process.env.SALOTTO_CHROME = wrapper;
-  process.env.SALOTTO_PORT = "3996";
+  process.env.SALOTTO_PORT = "3989"; // porta solo sua: le prove girano in parallelo (3996 e 3998 sono di altre prove)
   const tv = createServer((_, res) => res.setHeader("content-type", "text/html").end("<title>prova</title>"));
-  await new Promise<void>((r) => tv.listen(3996, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => tv.listen(3989, "127.0.0.1", () => r()));
   const c = await import("../src/chrome.js");
   try {
     const t0 = Date.now();

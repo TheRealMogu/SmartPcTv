@@ -21,8 +21,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS: macos-15 invece di macos-latest, che restava in coda senza trovare una macchina
+        # (circa 15 minuti, poi GitHub annullava il job senza log).
+        os: [ubuntu-latest, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
+    # Tempo massimo da quando il job PARTE. GitHub Actions non ha un limite per il tempo in coda:
+    # un job che non trova una macchina lo annulla GitHub stesso (visto: circa 15 minuti).
     timeout-minutes: 30
     env:
       # La prova a schermo intero resta spenta (si accende solo con SALOTTO_SCHERMO=1).

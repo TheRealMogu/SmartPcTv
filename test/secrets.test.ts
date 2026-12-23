@@ -41,6 +41,7 @@ test("secrets: le nove tile iniziali coincidono con l'elenco ammesso", () => {
 
 test("secrets: un dominio qualunque o un IP di rete non ammesso viene segnalato", () => {
   assert.deepEqual(foreignDomains("x", "vai su https://www.netflix.com/it e http://127.0.0.1:3000/tv e https://qualcosa.example.it/x"), []);
+  assert.deepEqual(foreignDomains("x", "prova su http://salotto.test:3000/app"), [], "dominio riservato alle prove (RFC 2606)");
   assert.equal(foreignDomains("x", "https://casa-di-luca.duckdns.org/").length, 1);
   assert.equal(foreignDomains("x", "http://pippo.local:8080").length, 1);
   assert.equal(foreignDomains("x", "http://192.168.1.20/").length, 1);

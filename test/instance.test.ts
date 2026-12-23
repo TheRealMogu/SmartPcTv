@@ -181,7 +181,7 @@ test("file .tmp e .vecchio orfani si puliscono; quelli recenti e i file altrui n
   }
 });
 
-import { rename as realRename } from "node:fs/promises";
+import { link, rename } from "node:fs/promises";
 
 test("lock vuoto e recente = occupato (non si ruba); vuoto e vecchio = rovinato, si prende", async () => {
   const { f, done } = await tmp();
@@ -199,63 +199,77 @@ test("lock vuoto e recente = occupato (non si ruba); vuoto e vecchio = rovinato,
   }
 });
 
-test("ripristino del lock spostato fallito (errore): il file non si cancella, resta conservato", async () => {
+test("presa: se sotto la presa il lock non è più quello vecchio (un altro avvio l'ha già sostituito) non si tocca", async () => {
   const { dir, f, done } = await tmp();
-  const orig = console.error;
-  console.error = () => {};
   try {
     await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
-    let swapped = false;
     const fs: LockFs = {
-      // La prima creazione trova il lock (EEXIST); poi, mentre lo spostiamo, un altro avvio ne mette uno nuovo.
-      link: async (src: string) => {
-        if (src.endsWith(".vecchio")) throw Object.assign(new Error("disco guasto"), { code: "EIO" });
-        throw Object.assign(new Error("esiste"), { code: "EEXIST" });
-      },
-      rename: async (from: string, to: string) => {
-        if (!swapped) { swapped = true; await writeFile(from, JSON.stringify({ pid: 777, token: "nuovo", start: null })); }
-        await realRename(from, to);
+      link: async (src: string, dest: string) => {
+        // Proprio mentre si prende la presa, un altro avvio ha tolto il vecchio e messo il suo.
+        if (dest.endsWith(".presa")) await writeFile(f, JSON.stringify({ pid: 777, token: "nuovo", start: null }));
+        await link(src, dest);
       },
     };
     const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")), fs);
     assert.equal(r.ok, false);
-    const left = (await readdir(dir)).filter((n) => n.endsWith(".conservato"));
-    assert.equal(left.length, 1, "il lock spostato resta, conservato");
-    assert.equal(JSON.parse(await readFile(join(dir, left[0]!), "utf8")).pid, 777);
+    assert.equal(JSON.parse(await readFile(f, "utf8")).token, "nuovo", "il lock dell'altro resta");
+    assert.deepEqual((await readdir(dir)).sort(), ["salotto.lock"], "nessuna presa né file temporanei rimasti");
   } finally {
-    console.error = orig;
     await done();
   }
 });
 
-test("ripristino con EEXIST normale (un altro avvio ha già rimesso un lock): il file spostato si conserva e la pulizia non lo toglie", async () => {
+test("presa abbandonata da un avvio morto: dopo 10 s si toglie; recente: il lock vecchio resta finché non si libera", async () => {
   const { dir, f, done } = await tmp();
+  try {
+    await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
+    await writeFile(`${f}.presa`, JSON.stringify({ pid: 9, token: "morto", start: null }));
+    const past = new Date(Date.now() - 20_000);
+    await utimes(`${f}.presa`, past, past);
+    const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")));
+    assert.ok(r.ok, "presa abbandonata: tolta, lock vecchio sostituito");
+    assert.deepEqual((await readdir(dir)).sort(), ["salotto.lock"]);
+    if (r.ok) r.releaseSync();
+    await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
+    await writeFile(`${f}.presa`, JSON.stringify({ pid: 9, token: "occupata", start: null }));
+    await assert.rejects(acquireLock(f, 2, insp((pid) => (pid === 4242 ? "gone" : "salotto"))), /non riesco a prendere il lock/);
+    assert.equal(JSON.parse(await readFile(f, "utf8")).token, "vecchio", "senza presa non si toglie nulla");
+  } finally {
+    await done();
+  }
+});
+
+test("gara ripetibile: tre avvii sopra un lock vecchio, uno lento a decidere — mai due vincitori", async () => {
+  // B legge il lock vecchio e lo giudica tale, ma è lento: nel frattempo A lo sostituisce col suo.
+  // Prima della correzione B spostava via il lock FRESCO di A, e nell'istante in cui il file mancava
+  // C ne creava uno: A e C credevano entrambi di essere l'unica istanza.
+  const { f, done } = await tmp();
   const orig = console.error;
   console.error = () => {};
   try {
     await writeFile(f, JSON.stringify({ pid: 4242, token: "vecchio", start: null }));
-    let swapped = false;
-    const fs: LockFs = {
-      link: async (src: string, dest: string) => {
-        if (src.endsWith(".vecchio")) await writeFile(dest, JSON.stringify({ pid: 888, token: "terzo", start: null })); // il terzo avvio arriva prima
-        throw Object.assign(new Error("esiste"), { code: "EEXIST" });
-      },
-      rename: async (from: string, to: string) => {
-        if (!swapped) { swapped = true; await writeFile(from, JSON.stringify({ pid: 777, token: "nuovo", start: null })); }
-        await realRename(from, to);
-      },
-    };
-    const r = await acquireLock(f, 1, insp((pid) => (pid === 4242 ? "gone" : "salotto")), fs);
-    assert.equal(r.ok, false);
-    assert.equal((await readdir(dir)).filter((n) => n.endsWith(".vecchio")).length, 0);
-    const kept = (await readdir(dir)).filter((n) => n.endsWith(".conservato"));
-    assert.equal(kept.length, 1, "\"exists\" non è un ripristino riuscito: non si cancella");
-    assert.equal(JSON.parse(await readFile(join(dir, kept[0]!), "utf8")).pid, 777);
-    // Anche vecchio di minuti, la pulizia degli orfani non lo tocca.
-    const past = new Date(Date.now() - 600_000);
-    await utimes(join(dir, kept[0]!), past, past);
-    await acquireLock(f, 2, insp(() => "salotto"));
-    assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith(".conservato")), kept);
+    let aWon!: () => void;
+    const aWonP = new Promise<void>((r) => (aWon = r));
+    let bMoved!: () => void;
+    const bMovedP = new Promise<void>((r) => (bMoved = r));
+    let cDone!: () => void;
+    const cDoneP = new Promise<void>((r) => (cDone = r));
+    const plain = insp((pid) => (pid === 4242 ? "gone" : "salotto"));
+    // B: il giudizio sul vecchio proprietario arriva solo dopo che A ha vinto.
+    const slow: Inspector = { startTime: async () => null, verdict: async (pid) => { if (pid === 4242) await aWonP; return pid === 4242 ? "gone" : "salotto"; } };
+    // Se B sposta il lock (vecchio comportamento), C entra mentre il file manca.
+    const bFs = { link: (a: string, b: string) => link(a, b), rename: async (a: string, b: string) => { await rename(a, b); bMoved(); await cDoneP; } } as LockFs;
+    const bP = acquireLock(f, 200, slow, bFs);
+    const a = await acquireLock(f, 100, plain);
+    assert.ok(a.ok, "A prende il lock vecchio");
+    aWon();
+    // C parte quando B ha spostato il file, oppure (dopo la correzione) quando B ha finito.
+    const c = await Promise.race([bMovedP.then(() => acquireLock(f, 300, plain)), bP.then(() => acquireLock(f, 300, plain))]);
+    cDone();
+    const b = await bP;
+    const winners = [a, b, c].filter((r) => r.ok);
+    assert.equal(winners.length, 1, `vincitori: ${[a, b, c].map((r, i) => (r.ok ? "ABC"[i] : "")).join("")}`);
+    assert.equal(JSON.parse(await readFile(f, "utf8")).token, (winners[0] as { token: string }).token, "il file è del vincitore");
   } finally {
     console.error = orig;
     await done();

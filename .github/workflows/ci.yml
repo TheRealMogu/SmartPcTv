@@ -42,8 +42,9 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       # Installatore in prova: mostra cosa farebbe, non cambia nulla e non chiede privilegi.
-      - if: runner.os != 'Windows'
+      # Gira anche se le prove sono fallite, così l'installatore si verifica comunque.
+      - if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: ./install.sh --dry-run
-      - if: runner.os == 'Windows'
+      - if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -DryRun

@@ -324,6 +324,9 @@ test("migrazione: il Chrome di una versione precedente (profilo dedicato, niente
   let c: Fake | undefined;
   try {
     const ok = await ensureChrome({ ...t.site, budgetMs: 1000 }, async () => {
+      // Salotto considera chiuso anche un processo già morto ma non ancora raccolto (zombie): Node segnala l'uscita
+      // un istante dopo. Si aspetta quell'istante (al massimo 1 s) prima di controllare: prima la prova falliva a volte.
+      if (!exited(old)) await Promise.race([new Promise((r) => old.once("exit", r)), new Promise((r) => setTimeout(r, 1000))]);
       assert.ok(exited(old) || old.killed || !(await profileUser(real)), "si lancia solo dopo la chiusura del vecchio");
       c = await startFake("nuovo-4444", t.profile, 0);
     }, 5, 3000);

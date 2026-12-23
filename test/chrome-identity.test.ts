@@ -339,7 +339,8 @@ test("controllo continuo: parte anche se il primo tentativo fallisce, e il recup
   let c: Fake | undefined;
   let launches = 0;
   const stop = watchChrome((ok, why) => seen.push([ok, why]), {
-    site: { ...t.site, budgetMs: 300 },
+    // Il primo avvio non parte affatto: nel codice vero il processo che esce chiude subito l'attesa dell'avvio lento.
+    site: { ...t.site, budgetMs: 300, startupGraceMs: 0 },
     everyMs: 50,
     launch: async () => {
       if (++launches >= 2) c = await startFake("ripreso-5555", t.profile, 0); // il primo avvio fallisce
@@ -403,4 +404,36 @@ test("google-chrome-stable: il profilo in uso si riconosce anche col titolo risc
     try { assert.equal(await profileUser(real), null); } finally { p.kill(); }
     assert.equal(launched, 0);
   } finally { await t.done(); }
+});
+
+test("avvio lento: finché Chrome è in avvio non se ne lancia un secondo e non si dice di chiuderlo; poi risponde", async () => {
+  const t = await setup();
+  const mod = await import("../src/chrome.js");
+  const site = { ...t.site, budgetMs: 300, startupGraceMs: 5_000 };
+  let launched = 0;
+  let c: Fake | undefined;
+  try {
+    // Il lanciatore parte ma Chrome non ha ancora scritto il file (PC appena acceso).
+    assert.equal(await ensureChrome(site, async () => void launched++, 2, 300), false);
+    assert.match(mod.lastChromeError ?? "", /non ha risposto entro .* dall'avvio .*riprovo da solo/);
+    assert.equal(await ensureChrome(site, async () => void launched++, 2, 300), false);
+    assert.match(mod.lastChromeError ?? "", /in avvio da \d+ s e non risponde ancora: riprovo da solo/);
+    assert.doesNotMatch(mod.lastChromeError ?? "", /Chiudi Chrome/);
+    assert.equal(launched, 1, "nessun secondo Chrome durante l'avvio");
+    // Chrome finalmente pronto: al controllo dopo, tutto a posto, sempre senza rilanciare.
+    c = await startFake("lento-7777", t.profile, 0);
+    assert.equal(await ensureChrome(site, async () => void launched++, 2, 300), true);
+    assert.equal(launched, 1);
+  } finally { await c?.stop(); await t.done(); }
+});
+
+test("avvio lento: l'attesa dopo il lancio è con controlli ripetuti (un file che arriva dopo 1,5 s passa)", async () => {
+  const t = await setup();
+  let c: Fake | undefined;
+  try {
+    const t0 = Date.now();
+    const ok = await ensureChrome({ ...t.site, budgetMs: 5_000 }, async () => { setTimeout(async () => { c = await startFake("tardi-8888", t.profile, 0); }, 1_500); }, 100, 300);
+    assert.equal(ok, true);
+    assert.ok(Date.now() - t0 >= 1_400, "ha aspettato il file, non una sola lettura");
+  } finally { await c?.stop(); await t.done(); }
 });

@@ -126,10 +126,20 @@ export interface BrowserSite {
   timeouts?: number[];
   /** Tempo massimo di una verifica intera, anche quando la porta è lenta. */
   budgetMs?: number;
+  /** Dopo un nostro avvio di Chrome, per quanto non lo si rilancia né si dice di chiuderlo (avvio lento). */
+  startupGraceMs?: number;
 }
 const REAL_SITE: BrowserSite = { profile: CHROME_PROFILE_DIR, dataDir: CONFIG_DIR, tries: 3, state: debugState };
-/** Dopo l'avvio Chrome impiega un po' a scrivere il file: si aspetta fino a circa 5 s. */
-const LAUNCH_TRIES = 25;
+/**
+ * Dopo l'avvio Chrome impiega un po' a scrivere il file: su un PC appena acceso o sotto carico anche decine di
+ * secondi. Si controlla ogni 200 ms fino a 45 s prima di dare errore (prima: 25 tentativi, circa 5 s).
+ */
+const LAUNCH_WAIT_MS = 45_000;
+const LAUNCH_TRIES = Math.ceil(LAUNCH_WAIT_MS / 200);
+/** Per 90 s dal nostro avvio un Chrome che non risponde ancora è "in avvio": niente secondo Chrome, niente "chiudilo". */
+const STARTUP_GRACE_MS = 90_000;
+/** Quando abbiamo avviato Chrome per ciascun sito (tolto se il processo lanciato si chiude). */
+const launchedAt = new WeakMap<BrowserSite, number>();
 /** Porta che tarda: si riprova con attese più lunghe, entro circa 10 s in tutto. */
 const PROBE_TIMEOUTS = [1_000, 3_000, 6_000];
 const VERIFY_BUDGET_MS = 10_000;
@@ -159,10 +169,10 @@ let verifiedBrowser: string | null = null;
  * Un Chrome estraneo non scrive nel nostro profilo, quindi non può passare. Nel dubbio: errore (`ChromeCheckError`).
  * Ritorna l'indirizzo WebSocket del browser e ricorda la porta in `site.state`.
  */
-export async function verifyBrowser(site: BrowserSite = REAL_SITE, tries: number = site.tries): Promise<string> {
+export async function verifyBrowser(site: BrowserSite = REAL_SITE, tries: number = site.tries, budgetMs: number = site.budgetMs ?? VERIFY_BUDGET_MS): Promise<string> {
   const profile = await resolveProfile(site.profile, site.dataDir);
   const steps = site.timeouts ?? PROBE_TIMEOUTS;
-  const deadline = Date.now() + (site.budgetMs ?? VERIFY_BUDGET_MS);
+  const deadline = Date.now() + budgetMs;
   let fail = new ChromeCheckError("nessun Chrome di Salotto in esecuzione", "missing");
   let step = 0;
   for (let i = 0; ; ) {
@@ -343,6 +353,8 @@ export async function prepareProfile(site: Pick<BrowserSite, "profile" | "dataDi
  * tocca le estensioni: gli adblocker restano quelli installati a mano.
  * Il profilo di tutti i giorni (~/.config/google-chrome) non viene mai usato.
  */
+let onLaunchedExit: (() => void) | null = null;
+
 export async function launchChrome(): Promise<void> {
   const profile = await prepareProfile();
   const args = [
@@ -359,7 +371,10 @@ export async function launchChrome(): Promise<void> {
     TV_URL,
   ];
   const child = spawn(CHROME_BIN, args, { detached: true, stdio: "ignore" });
-  child.on("error", (e) => console.error(`[chrome] avvio fallito (${CHROME_BIN}): ${e.message}`));
+  // Se il processo lanciato si chiude (o non parte), l'attesa dell'avvio lento finisce subito.
+  const ended = () => onLaunchedExit?.();
+  child.on("error", (e) => (console.error(`[chrome] avvio fallito (${CHROME_BIN}): ${e.message}`), ended()));
+  child.on("exit", ended);
   child.unref();
 }
 
@@ -381,6 +396,20 @@ export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => 
     first = e as Error;
   }
   try {
+    // Chrome avviato da noi poco fa e non ancora pronto (PC appena acceso, carico alto): si aspetta ancora,
+    // senza lanciarne un secondo e senza dire di chiuderlo.
+    const since = launchedAt.get(site);
+    const grace = site.startupGraceMs ?? STARTUP_GRACE_MS;
+    if (since !== undefined && Date.now() - since < grace) {
+      const left = grace - (Date.now() - since);
+      try {
+        await verifyBrowser(site, tries, Math.min(left, site.budgetMs ?? LAUNCH_WAIT_MS));
+        return true;
+      } catch {
+        throw new Error(`Chrome di Salotto è in avvio da ${Math.round((Date.now() - since) / 1000)} s e non risponde ancora: riprovo da solo`);
+      }
+    }
+    launchedAt.delete(site);
     const profile = await resolveProfile(site.profile, site.dataDir).catch(() => null);
     const user = profile ? await profileUser(profile) : null;
     if (user) {
@@ -392,7 +421,15 @@ export async function ensureChrome(site: BrowserSite = REAL_SITE, launch: () => 
     }
     console.log("[chrome] non attivo, lo lancio col profilo dedicato");
     await launch();
-    await verifyBrowser(site, tries);
+    const at = Date.now();
+    launchedAt.set(site, at);
+    if (launch === launchChrome) onLaunchedExit = () => { if (launchedAt.get(site) === at) launchedAt.delete(site); };
+    try {
+      await verifyBrowser(site, tries, site.budgetMs ?? LAUNCH_WAIT_MS);
+    } catch (e) {
+      throw new Error(`Chrome di Salotto non ha risposto entro ${Math.round((Date.now() - at) / 1000)} s dall'avvio (${(e as Error).message}): riprovo da solo`);
+    }
+    launchedAt.delete(site);
     return true;
   } catch (e) {
     lastChromeError = (e as Error).message;

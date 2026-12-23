@@ -16,7 +16,8 @@
 <!-- Qui e non in app.css: la pagina non deve mai restare bianca, nemmeno se stile e script non arrivano. -->
 <style>
 html { background: #0B0B0D; color: #F5F5F7; }
-.boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; font: 400 17px/1.4 Inter, -apple-system, system-ui, sans-serif; animation: boot 0s 1.5s both; }
+.boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; font: 400 17px/1.4 Inter, -apple-system, system-ui, sans-serif; animation: boot 0s 10s both; }
+/* «Non risponde» solo dopo 10 s: al primo avvio dal telefono (socket di systemd) o su un PC appena acceso le prime richieste possono tardare. */
 .boot b { font-size: 22px; font-weight: 600; }
 .boot a { padding: 14px 28px; border-radius: 22px; background: #0071E3; color: #F5F5F7; font-weight: 600; text-decoration: none; }
 @keyframes boot { from { visibility: hidden; } to { visibility: visible; } }

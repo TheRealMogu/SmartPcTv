@@ -20,6 +20,8 @@ export interface SystemDeps {
   node: string;
   uid: number;
   canWrite: (path: string) => Promise<boolean>;
+  /** Indirizzo attuale del PC sulla rete locale (Linux: per il confronto con il socket di systemd). */
+  lanIp?: () => string | null;
 }
 
 const ok = (area: string, detail: string): Check => ({ area, level: "ok", detail });
@@ -38,6 +40,8 @@ export async function linuxChecks(d: SystemDeps): Promise<Check[]> {
   const known = await out(d.run, "systemctl", ["--user", "cat", "salotto.service"]);
   checks.push(known === null ? fail("Servizio", "salotto.service non installato", ["./install.sh"]) : unit === "active" ? ok("Servizio", "salotto.service attivo") : warn("Servizio", `salotto.service installato, stato: ${unit ?? "sconosciuto"}`, ["systemctl --user start salotto.service"]));
 
+  checks.push(await socketCheck(d));
+
   const ydotool = await out(d.run, "systemctl", ["--user", "is-active", "ydotool.service"]);
   checks.push(ydotool === "active" ? ok("Input", "ydotool.service attivo") : fail("Input", "ydotool.service non attivo: il trackpad non muove il cursore", ["systemctl --user enable --now ydotool.service"]));
   checks.push((await d.canWrite("/dev/uinput")) ? ok("Permessi", "/dev/uinput scrivibile dalla sessione") : fail("Permessi", "/dev/uinput non scrivibile: ydotool non può creare il mouse virtuale", [UDEV_RULE, "sudo udevadm control --reload-rules && sudo udevadm trigger"]));
@@ -54,6 +58,32 @@ export async function linuxChecks(d: SystemDeps): Promise<Check[]> {
     checks.push(warn("Firewall", "ufw attivo: le regole si leggono solo con sudo", ["sudo ufw status | grep 3000   (se non c'è nulla: ./install.sh stampa la regola)"]));
   } else checks.push(ok("Firewall", "nessun firewall attivo (ufw, firewalld)"));
   return checks;
+}
+
+/** Indirizzi di `ListenStream=` nell'unità come la vede systemd (`systemctl --user cat`). */
+export function socketAddresses(unit: string): string[] {
+  return [...unit.matchAll(/^\s*ListenStream\s*=\s*(\S+)\s*$/gm)].map((m) => m[1]!);
+}
+
+const REINSTALL = "./install.sh   (rileva l'indirizzo attuale e riscrive il socket)";
+
+/** Socket di systemd (avvio dal telefono): indirizzi fissati all'installazione, da confrontare con quello di adesso. */
+async function socketCheck(d: SystemDeps): Promise<Check> {
+  const unit = await out(d.run, "systemctl", ["--user", "cat", "salotto.socket"]);
+  if (unit === null) return warn("Avvio dal telefono", "salotto.socket non installato: con Salotto fermo, aprire l'app sul telefono non lo avvia", [REINSTALL]);
+  const addrs = socketAddresses(unit);
+  const hostOf = (a: string) => (a.includes(":") ? a.slice(0, a.lastIndexOf(":")) : "");
+  const wide = addrs.filter((a) => !a.includes(":") || /^(0\.0\.0\.0|\[::\]|\*)$/.test(hostOf(a)));
+  if (wide.length) return fail("Avvio dal telefono", `salotto.socket ascolta su tutte le interfacce (${wide.join(", ")}): Salotto non lo accetta`, [REINSTALL]);
+  const lan = addrs.map(hostOf).filter((h) => h !== "127.0.0.1");
+  const now = d.lanIp?.() ?? null;
+  if (now && !lan.includes(now)) {
+    const was = lan.length ? `ascolta su ${lan.join(", ")}` : "non ha un indirizzo di rete locale";
+    return warn("Avvio dal telefono", `salotto.socket ${was}, ma ora il PC ha ${now}: con Salotto fermo, il telefono non lo avvia. Per non doverlo rifare, fissa l'indirizzo del PC sul router (prenotazione DHCP, vedi docs/INSTALLAZIONE.md)`, [REINSTALL]);
+  }
+  const active = await out(d.run, "systemctl", ["--user", "is-active", "salotto.socket"]);
+  if (active !== "active") return warn("Avvio dal telefono", `salotto.socket non attivo (stato: ${active || "sconosciuto"})`, ["systemctl --user stop salotto.service && systemctl --user restart salotto.socket && systemctl --user start salotto.service"]);
+  return ok("Avvio dal telefono", `salotto.socket attivo su ${addrs.join(", ")}`);
 }
 
 export async function darwinChecks(d: SystemDeps): Promise<Check[]> {

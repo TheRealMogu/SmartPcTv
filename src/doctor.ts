@@ -54,8 +54,12 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   else if (id !== "win32" && (mode & 0o077) !== 0) checks.push({ area: "Dati", level: "fail", detail: `${dir} leggibile da altri utenti (${(mode & 0o777).toString(8)})`, fix: [`chmod 700 "${dir}"`] });
   else checks.push({ area: "Dati", level: "ok", detail: dir });
 
-  const tv = await d.status(`http://127.0.0.1:${d.port}/tv`);
-  if (tv === 200) checks.push({ area: "Porta", level: "ok", detail: `Salotto risponde su 127.0.0.1:${d.port}` });
+  // Linux con il socket di systemd: a Salotto fermo la porta è tenuta da systemd, e una richiesta lo
+  // avvierebbe. Il doctor non avvia nulla: lo dice e basta.
+  const quiet = id === "linux" ? await Promise.all([unitState(d, "salotto.service"), unitState(d, "salotto.socket")]) : null;
+  const tv = quiet && quiet[0] !== "active" && quiet[1] === "active" ? "socket" : await d.status(`http://127.0.0.1:${d.port}/tv`);
+  if (tv === "socket") checks.push({ area: "Porta", level: "ok", detail: `Salotto è fermo; la porta ${d.port} è tenuta da salotto.socket e parte alla prima connessione` });
+  else if (tv === 200) checks.push({ area: "Porta", level: "ok", detail: `Salotto risponde su 127.0.0.1:${d.port}` });
   else if (await d.portFree(d.port)) checks.push({ area: "Porta", level: "warn", detail: `Salotto non è avviato (porta ${d.port} libera)`, fix: [id === "win32" ? "schtasks /Run /TN Salotto" : id === "darwin" ? `launchctl kickstart gui/${d.uid}/it.salotto.server` : "scripts/salotto-launch"] });
   else checks.push({ area: "Porta", level: "fail", detail: `porta ${d.port} occupata da un altro programma`, fix: [id === "win32" ? `Get-NetTCPConnection -LocalPort ${d.port} | Select-Object OwningProcess` : `lsof -nP -iTCP:${d.port} -sTCP:LISTEN`] });
 
@@ -66,6 +70,8 @@ export async function runDoctor(d: DoctorDeps): Promise<Check[]> {
   checks.push(...(await system(d)));
   return checks;
 }
+
+const unitState = (d: DoctorDeps, unit: string) => d.run("systemctl", ["--user", "is-active", unit], { timeout: 8000 }).then((r) => r.stdout.trim(), (e: { stdout?: string }) => String(e?.stdout ?? "").trim() || null);
 
 const MARK = { ok: "OK ", warn: " ! ", fail: "NO " } as const;
 

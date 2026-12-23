@@ -14,6 +14,7 @@ import type { Context, Outgoing } from "./context.js";
 import { platform } from "./platform/index.js";
 import type { Button } from "./platform/types.js";
 import { isLoopbackAddr } from "./network.js";
+import { socketRole } from "./systemd-socket.js";
 import { localPairAllowed } from "./access.js";
 import { cleanName } from "./devices.js";
 import { makePairing } from "./pairing.js";
@@ -63,7 +64,7 @@ export interface Running {
   close: () => Promise<void>;
 }
 
-export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; updater?: Updater; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; /** Solo per le prove. */ qrGraceMs?: number; globalLimiter?: FailureLimiter };
+export type ContextSeed = Pick<Context, "store" | "settings" | "devices" | "pairings" | "port" | "lan" | "quit" | "iconDir"> & { tlds: TldStore; opener?: Opener; updater?: Updater; /** Solo per le prove. */ pageRead?: () => Promise<Probe | null>; limiter?: FailureLimiter; /** Solo per le prove. */ buttonSafetyMs?: number; /** Solo per le prove. */ buttonMaxMs?: number; /** Solo per le prove. */ buttonStuckMs?: number; /** Solo per le prove. */ qrGraceMs?: number; globalLimiter?: FailureLimiter; /** Socket ricevuti da systemd (vedi systemd-socket.ts). */ listenFds?: number[] };
 
 /**
  * Server HTTP + WebSocket.
@@ -613,10 +614,42 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   };
   app.server.on("upgrade", onUpgrade);
-  await app.listen({ host: HOST, port });
 
+  // Socket ricevuti da systemd: si usano quelli (loopback e rete locale) invece di aprirne di nuovi.
+  let loopServer: Server | null = null;
   let lanServer: Server | null = null;
   let lanIp: string | null = null;
+  for (const fd of seed.listenFds ?? []) {
+    const srv = createServer(handler!);
+    srv.on("upgrade", onUpgrade);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        srv.once("error", reject);
+        srv.listen({ fd }, () => resolve());
+      });
+    } catch (e) {
+      console.error(`[server] socket di systemd (fd ${fd}) non utilizzabile: ${(e as Error).message}`);
+      continue;
+    }
+    const addr = srv.address();
+    const role = socketRole(addr, port);
+    if ((role === "loopback" && !loopServer) || (role === "lan" && !lanServer)) {
+      if (role === "loopback") loopServer = srv;
+      else {
+        lanServer = srv;
+        lanIp = (addr as { address: string }).address;
+      }
+      servers.push(srv);
+      continue;
+    }
+    console.error(`[server] socket di systemd rifiutato (${typeof addr === "object" && addr ? `${addr.address}:${addr.port}` : "sconosciuto"}): si ascolta solo su ${HOST} e sulla rete locale, porta ${port}`);
+    srv.close();
+  }
+  if (loopServer) {
+    await app.ready();
+    console.log("[server] avviato da systemd: uso i suoi socket");
+  } else await app.listen({ host: HOST, port });
+
   const bindLan = async () => {
     const l = seed.lan();
     if ((l?.ip ?? null) === lanIp) return;
@@ -657,6 +690,7 @@ export async function buildServer(seed: ContextSeed): Promise<Running> {
       wss.close();
       pointer.close();
       lanServer?.close();
+      loopServer?.close();
       await app.close();
     },
   };

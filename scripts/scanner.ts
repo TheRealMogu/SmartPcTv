@@ -15,7 +15,8 @@ export const ALLOW: Record<string, string[]> = {
   // I soli vettori della prova sulla storia (il file si scansiona come gli altri): IP, dominio e token inventati.
   "test/history-scan.test.ts": ["192.168.7.20", "192.168.7.21", "casa-mia.duckdns.org", "FINTOapiKeyDiProva0123456789", "FINTOtokenDiProva0123456789x", "FINTOsegretoDiProva012345678"],
   // Interfacce inventate per la scelta dell'indirizzo del QR su macOS, Windows e Linux simulati.
-  "test/doctor.test.ts": ["10.0.0.1", "10.0.0.0"],
+  "test/doctor.test.ts": ["10.0.0.1", "10.0.0.0", "10.0.0.2"],
+  "test/systemd-socket.test.ts": ["10.0.0.1"],
   "test/porting.test.ts": ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.9", "172.16.0.2", "172.16.0.3", "172.16.0.4", "172.16.0.5", "172.16.0.6", "172.16.0.7", "172.16.0.8", "169.254.0.1", "169.254.0.2", "100.64.0.1"],
   "test/security.test.ts": ["100.64.0.1", "169.254.169.254", "10.0.0.1", "10.0.0.5", "10.0.0.7", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "fc00::1", "fd12:3456::1", "fe80::1", "febf::1"],
 };

@@ -38,7 +38,8 @@ cd SmartPcTv && ./install.sh
 **Cosa installa o scrive (senza privilegi)**
 
 - `npm ci` nella cartella del repository.
-- Servizio utente `~/.config/systemd/user/salotto.service`: `Restart=on-failure` (riparte se cade, «Esci da Salotto» resta chiuso).
+- Servizio utente `~/.config/systemd/user/salotto.service`: `Restart=on-failure` (riparte se cade, «Esci da Salotto» resta chiuso). Avvia Node direttamente (`node --import tsx src/main.ts`, il Node accanto all'npm stabile) invece di `npm start`, perché riceva i socket di systemd.
+- Socket utente `~/.config/systemd/user/salotto.socket` (avvio dal telefono, vedi sotto): `127.0.0.1:3000` e l'indirizzo di rete locale del PC **rilevato in quel momento**. Se il servizio è già in esecuzione, l'installatore lo ferma un attimo perché il socket possa legarsi, poi lo riavvia.
 - Avvio all'accesso: `~/.config/autostart/salotto.desktop`. Voce di menu in `~/.local/share/applications/`, copia sulla Scrivania se c'è.
 - `ydotool.service` utente abilitato, se installato e fermo.
 - Collegamento `~/.local/bin/salotto` (se la cartella esiste).
@@ -64,7 +65,9 @@ sudo sed -i "/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=$USER" /et
 
 Per tornare indietro: `sudo cp /etc/gdm3/daemon.conf.prima-di-salotto /etc/gdm3/daemon.conf`. In alternativa, dall'interfaccia: Impostazioni → Sistema → Utenti → Accesso automatico. Con l'accesso automatico il portachiavi di GNOME resta bloccato: Salotto non ne ha bisogno (Chrome usa `--password-store=basic` per il suo profilo dedicato).
 
-**Disinstallare**: `./install.sh --uninstall`. Stampa anche le righe sudo per togliere la regola del firewall e quella udev.
+**Fissare l'indirizzo del PC sul router (consigliato).** Il socket ascolta sull'indirizzo che il PC aveva quando hai lanciato `./install.sh`. Se il router gliene dà un altro (DHCP), il telefono non riesce più ad avviare Salotto da fermo finché non rilanci `./install.sh` (`npm run doctor` lo segnala: «salotto.socket ascolta su …, ma ora il PC ha …»). Per evitarlo, nella pagina del router cerca «prenotazione DHCP» (o «IP statico», «indirizzo riservato», «DHCP reservation»), scegli il PC dall'elenco dei dispositivi (o il suo indirizzo MAC) e assegnagli l'indirizzo che ha adesso. Poi riavvia il PC o rilancia `./install.sh`.
+
+**Disinstallare**: `./install.sh --uninstall` (toglie anche il socket). Stampa anche le righe sudo per togliere la regola del firewall e quella udev.
 
 ---
 
@@ -134,4 +137,11 @@ Mouse, volume e «Sospendi» passano da **un solo processo PowerShell sempre att
 
 ## Avvio dal telefono
 
-Il telefono raggiunge Salotto solo se è in esecuzione. A PC spento serve il tasto fisico (il Wake-on-LAN è stato tolto di proposito). L'avvio automatico al primo accesso dal telefono con Salotto fermo (attivazione tramite socket di systemd) è una scelta ancora aperta: vedi `docs/PORTING-STATO.md`.
+A PC spento serve il tasto fisico (il Wake-on-LAN è stato tolto di proposito).
+
+**Linux, PC acceso e Salotto fermo** (per esempio dopo «Esci da Salotto»): aprendo l'app sul telefono Salotto parte da solo. Lo fa `salotto.socket` di systemd: ascolta su `127.0.0.1:3000` e sull'indirizzo di rete locale fissato all'installazione (mai su tutte le interfacce, `0.0.0.0`), e alla prima connessione avvia il servizio passandogli i socket già aperti. Il server li controlla e tiene solo il loopback e un indirizzo privato sulla porta giusta. Il socket parte con la sessione grafica (`graphical-session.target`), quindi serve l'accesso a GNOME (anche automatico, vedi sopra). La prima risposta arriva quando il server è pronto (qui, in prova, circa mezzo secondo; Chrome si apre dopo); la pagina «Salotto non risponde» compare solo dopo 10 s.
+
+- Stato: `systemctl --user status salotto.socket`. Spegnere l'avvio dal telefono: `systemctl --user disable --now salotto.socket`.
+- Se l'indirizzo del PC cambia: vedi «Fissare l'indirizzo del PC sul router» sopra.
+
+macOS e Windows: niente avvio dal telefono, Salotto va avviato sul PC (o parte all'accesso).

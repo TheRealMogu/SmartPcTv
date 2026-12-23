@@ -9,9 +9,13 @@ import { DeviceStore, PairingSessions, takeLegacyAuth } from "./devices.js";
 import { TldStore } from "./tlds.js";
 import { lanInfo } from "./network.js";
 import { buildServer } from "./server.js";
+import { systemdFds } from "./systemd-socket.js";
 import { goBack, goHome, isManagedTab, quitChrome, watchChrome } from "./chrome.js";
 import { Updater } from "./update.js";
 import { startOverlay } from "./overlay.js";
+
+// Socket passati da systemd (attivazione dal telefono, solo Linux): si leggono subito, prima di avviare altri processi.
+const listenFds = systemdFds();
 
 // Istanza unica: un secondo avvio non apre nulla, porta in primo piano quella che c'è.
 const lock = await acquireLock();
@@ -61,7 +65,7 @@ const quit = async () => {
   process.exit(0);
 };
 
-running = await buildServer({ store, settings, devices, pairings, tlds, updater, port: PORT, lan: lanInfo, quit });
+running = await buildServer({ store, settings, devices, pairings, tlds, updater, port: PORT, lan: lanInfo, quit, listenFds });
 console.log(`[server] http://127.0.0.1:${PORT}/tv`);
 
 if (LAUNCH_CHROME) {

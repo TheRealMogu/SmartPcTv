@@ -23,11 +23,12 @@ function deps(id: "linux" | "darwin" | "win32", answers: Record<string, string |
     ...over,
   };
 }
+const SOCKET = "[Socket]\nListenStream=127.0.0.1:3000\nListenStream=10.0.0.1:3000\nFreeBind=yes\n";
 const find = (cs: Check[], area: string) => cs.filter((c) => c.area === area);
 const levels = (cs: Check[]) => Object.fromEntries(cs.map((c) => [c.area, c.level]));
 
 test("doctor Linux: tutto presente = tutto ok, e solo comandi di lettura", async () => {
-  const d = deps("linux", { "systemctl --user is-active salotto": "active", "systemctl --user cat": "[Unit]", "systemctl --user is-active ydotool": "active", "wpctl": "Volume: 0.40", "systemctl is-active": new Error("inactive") });
+  const d = deps("linux", { "systemctl --user is-active salotto": "active", "systemctl --user cat salotto.socket": SOCKET, "systemctl --user cat": "[Unit]", "systemctl --user is-active ydotool": "active", "wpctl": "Volume: 0.40", "systemctl is-active": new Error("inactive") });
   const cs = await runDoctor(d);
   assert.deepEqual(cs.filter((c) => c.level !== "ok"), []);
   assert.equal(report(cs).failed, 0);
@@ -86,4 +87,31 @@ test("doctor Windows (simulato): attività, regola firewall, rete pubblica, iber
   assert.equal(l.Rete === "warn" || find(cs, "Rete").some((c) => c.level === "warn"), true);
   assert.match(find(cs, "Sospensione")[0]!.fix![0]!, /powercfg \/hibernate off/);
   assert.equal(find(cs, "Dati")[0]!.level, "ok", "su Windows i permessi POSIX non contano");
+});
+
+test("doctor Linux: socket di systemd con l'indirizzo di adesso = ok; indirizzo cambiato = rilancia ./install.sh (e prenotazione DHCP)", async () => {
+  const base = { "systemctl --user is-active": "active", "systemctl --user cat": SOCKET, "wpctl": "x", "systemctl is-active": new Error("inactive") };
+  const same = await runDoctor(deps("linux", base));
+  assert.equal(find(same, "Avvio dal telefono")[0]!.level, "ok");
+  const moved = await runDoctor(deps("linux", base, { lanIp: () => "10.0.0.2" }));
+  const c = find(moved, "Avvio dal telefono")[0]!;
+  assert.equal(c.level, "warn");
+  assert.match(c.detail, /ascolta su 10\.0\.0\.1, ma ora il PC ha 10\.0\.0\.2/);
+  assert.match(c.detail, /prenotazione DHCP/);
+  assert.match(c.fix![0]!, /^\.\/install\.sh/);
+  const none = await runDoctor(deps("linux", { ...base, "systemctl --user cat salotto.socket": new Error("no"), "systemctl --user cat": "[Unit]" }));
+  assert.equal(find(none, "Avvio dal telefono")[0]!.level, "warn", "socket non installato (installazione precedente)");
+  const wide = await runDoctor(deps("linux", { ...base, "systemctl --user cat": "[Socket]\nListenStream=3000\n" }));
+  assert.equal(find(wide, "Avvio dal telefono")[0]!.level, "fail", "solo porta = tutte le interfacce");
+  const wide2 = await runDoctor(deps("linux", { ...base, "systemctl --user cat": "[Socket]\nListenStream=0.0.0.0:3000\n" }));
+  assert.equal(find(wide2, "Avvio dal telefono")[0]!.level, "fail");
+});
+
+test("doctor Linux: Salotto fermo con il socket attivo = nessuna richiesta alla porta (non lo avvia)", async () => {
+  let asked = 0;
+  const d = deps("linux", { "systemctl --user is-active salotto.service": new Error("inactive"), "systemctl --user is-active": "active", "systemctl --user cat": SOCKET, "wpctl": "x", "systemctl is-active": new Error("inactive") }, { status: async () => (asked++, 200) });
+  const cs = await runDoctor(d);
+  assert.equal(asked, 0);
+  assert.equal(find(cs, "Porta")[0]!.level, "ok");
+  assert.match(find(cs, "Porta")[0]!.detail, /parte alla prima connessione/);
 });

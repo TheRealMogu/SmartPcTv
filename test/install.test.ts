@@ -42,6 +42,11 @@ test("install.sh: sudo solo dentro il blocco stampato; firewall con la rete rile
   assert.doesNotMatch(code, /curl[^\n]*\|\s*(ba)?sh/, "mai curl | bash");
   assert.match(sh, /<key>SuccessfulExit<\/key><false\/>/, "macOS: riparte solo se esce con errore");
   assert.match(sh, /Restart=on-failure/, "Linux: invariato");
+  // Socket di systemd: indirizzi fissati, mai tutte le interfacce; il servizio avvia Node direttamente (riceve i socket).
+  const listen = [...sh.matchAll(/ListenStream=(\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(listen, ["127.0.0.1:$PORT", "$lan:$PORT"]);
+  assert.match(sh, /\$\{lan:\+ListenStream=/, "senza rete locale, solo 127.0.0.1");
+  assert.match(sh, /ExecStart=\$NODE --import tsx src\/main\.ts/);
 });
 
 test("install.ps1: amministratore solo nel blocco stampato; regola Privata con la rete rilevata; -DryRun", () => {

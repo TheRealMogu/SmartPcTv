@@ -69,6 +69,15 @@ lan_subnet_linux() {
   [ -n "$net" ] && is_private_net "$net" && echo "$net"
 }
 
+# Indirizzo IPv4 del PC sulla rete locale (interfaccia della rotta predefinita), per il socket di systemd.
+lan_ip_linux() {
+  local dev ip
+  dev=$(ip -o -4 route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}')
+  [ -n "$dev" ] || return 1
+  ip=$(ip -o -4 addr show dev "$dev" scope global 2>/dev/null | awk '{ split($4, a, "/"); print a[1]; exit }')
+  [ -n "$ip" ] && is_private_net "$ip" && echo "$ip"
+}
+
 # ===================================================================== Linux
 linux_paths() {
   APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
@@ -101,8 +110,9 @@ linux_firewall() { # $1 = add | remove
 
 linux_uninstall() {
   linux_paths
+  run systemctl --user disable --now salotto.socket 2>/dev/null || true
   run systemctl --user disable --now salotto.service 2>/dev/null || true
-  run rm -f "$UNITS/salotto.service" "$APPS/salotto.desktop" "$AUTOSTART/salotto.desktop"
+  run rm -f "$UNITS/salotto.socket" "$UNITS/salotto.service" "$APPS/salotto.desktop" "$AUTOSTART/salotto.desktop"
   DESK=$(xdg-user-dir DESKTOP 2>/dev/null || true); [ -n "$DESK" ] && run rm -f "$DESK/salotto.desktop"
   [ -L "$BIN/salotto" ] && run rm -f "$BIN/salotto"
   run systemctl --user daemon-reload 2>/dev/null || true
@@ -169,6 +179,11 @@ DESKTOP
   run update-desktop-database "$APPS" 2>/dev/null || true
   if [ -d "$BIN" ] && [ ! -e "$BIN/salotto" ]; then run ln -s "$DIR/scripts/salotto" "$BIN/salotto"; fi
 
+  # Node del servizio: accanto a npm (stesso percorso stabile). Il servizio avvia Node direttamente, non
+  # `npm start`: così riceve i socket di systemd (npm e tsx li perderebbero per strada).
+  NODE=$(dirname "$NPM")/node
+  [ -x "$NODE" ] || NODE=$(command -v node)
+
   echo "== Servizio utente"
   put "$UNITS/salotto.service" 644 <<UNIT
 [Unit]
@@ -179,7 +194,7 @@ After=graphical-session.target
 Type=simple
 WorkingDirectory=$DIR
 Environment=PATH=$(dirname "$NPM"):/usr/local/bin:/usr/bin:/bin
-ExecStart=$NPM start
+ExecStart=$NODE --import tsx src/main.ts
 # Riparte se si ferma da solo. "Esci da Salotto" esce con codice 0 e non riparte.
 Restart=on-failure
 RestartSec=3
@@ -187,7 +202,45 @@ RestartSec=3
 [Install]
 WantedBy=default.target
 UNIT
+
+  # Socket: con Salotto fermo, aprire l'app sul telefono lo fa partire. Indirizzi fissati adesso (mai
+  # 0.0.0.0): se il router dà al PC un altro indirizzo, il doctor lo segnala e va rilanciato ./install.sh.
+  echo "== Avvio dal telefono (socket di systemd)"
+  local lan old_sock=""
+  lan=$(lan_ip_linux || true)
+  [ -f "$UNITS/salotto.socket" ] && old_sock=$(cat "$UNITS/salotto.socket")
+  local sock
+  sock=$(cat <<SOCKET
+[Unit]
+Description=Salotto: avvio dal telefono
+PartOf=graphical-session.target
+
+[Socket]
+# Indirizzi fissati da install.sh (mai 0.0.0.0). Se l'indirizzo del PC cambia, rilancia ./install.sh.
+ListenStream=127.0.0.1:$PORT
+${lan:+ListenStream=$lan:$PORT
+}# Si lega anche se la rete non è ancora pronta all'accesso.
+FreeBind=yes
+
+[Install]
+WantedBy=graphical-session.target
+SOCKET
+)
+  printf '%s\n' "$sock" | put "$UNITS/salotto.socket" 644
+  if [ -n "$lan" ]; then echo "indirizzi: 127.0.0.1 e $lan, porta $PORT"
+  else warn "indirizzo di rete locale non trovato: il socket ascolta solo su 127.0.0.1 (il telefono non può avviare Salotto). Rilancia ./install.sh con la rete collegata."; fi
+  note "conviene fissare l'indirizzo del PC sul router (prenotazione DHCP): se cambia, l'avvio dal telefono smette di funzionare finché non rilanci ./install.sh (vedi docs/INSTALLAZIONE.md)"
   run systemctl --user daemon-reload
+  run systemctl --user enable salotto.socket
+  # Il socket non si lega se il servizio tiene già gli stessi indirizzi: si ferma, il socket riparte, e
+  # l'avvio qui sotto (o il telefono) fa ripartire Salotto con i socket di systemd.
+  if [ "$old_sock" != "$sock" ] || ! systemctl --user is-active --quiet salotto.socket; then
+    if systemctl --user is-active --quiet salotto.service; then
+      echo "Salotto si riavvia per usare il socket"
+      run systemctl --user stop salotto.service
+    fi
+    run systemctl --user restart salotto.socket || warn "il socket non è partito: vedi systemctl --user status salotto.socket"
+  fi
   if systemctl --user cat ydotool.service >/dev/null 2>&1 && ! systemctl --user is-active --quiet ydotool.service; then
     run systemctl --user enable --now ydotool.service
   fi

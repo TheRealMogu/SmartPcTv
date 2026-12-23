@@ -63,7 +63,7 @@ test("Linux: cartella dati, nome di Chrome e piattaforma", () => {
   assert.equal(linux.chromeBin(), "google-chrome-stable");
 });
 
-test("Linux: percorsi di config senza variabili d'ambiente (cartella dati, profilo dedicato, Chrome)", { skip: onlyOn(["linux", "darwin"], "percorsi POSIX") }, () => {
+test("Linux: percorsi di config senza variabili d'ambiente (cartella dati, profilo dedicato, Chrome)", { skip: onlyOn(["linux"], "percorsi di Linux; macOS usa ~/Library/Application Support") }, () => {
   const code = `import("./src/config.ts").then((c) => console.log(JSON.stringify([c.CONFIG_DIR, c.CHROME_PROFILE_DIR, c.CHROME_BIN, c.SITES_FILE])))`;
   const env = { ...process.env };
   delete env.SALOTTO_DIR;

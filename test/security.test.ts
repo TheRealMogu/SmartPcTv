@@ -47,6 +47,15 @@ test("SSRF: URL con schema o credenziali strane rifiutati da safeFetch", async (
 /** Server di prova su un indirizzo di loopback, con la regola degli indirizzi cambiata solo per questa prova. */
 type Reply = { status: number; headers?: Record<string, string>; body?: Buffer | string; delayMs?: number };
 
+// Le prove SSRF con due server usano 127.0.0.1 e 127.0.0.2: Linux e Windows rispondono su tutta 127/8,
+// macOS solo su 127.0.0.1 (127.0.0.2 va aggiunto a mano su lo0). Lì si saltano, col motivo.
+const secondLoopback = await new Promise<boolean>((r) => {
+  const s = createServer();
+  s.once("error", () => r(false));
+  s.listen(0, "127.0.0.2", () => s.close(() => r(true)));
+});
+const needs2 = { skip: secondLoopback ? false : "127.0.0.2 non disponibile su questo sistema (macOS: solo 127.0.0.1 su lo0)" };
+
 async function withLoopbackPolicy<T>(allow: string[], fn: (ctl: { port: (ip: string) => number; hits: Record<string, number>; lookups: string[] }) => Promise<T>, handlers: Record<string, (url: string) => Reply>): Promise<T> {
   const saved = { ...netPolicy };
   const hits: Record<string, number> = {};
@@ -83,7 +92,7 @@ async function withLoopbackPolicy<T>(allow: string[], fn: (ctl: { port: (ip: str
   }
 }
 
-test("SSRF: un nome che punta a un indirizzo privato non si contatta mai (nessuna richiesta arriva al server)", async () => {
+test("SSRF: un nome che punta a un indirizzo privato non si contatta mai (nessuna richiesta arriva al server)", needs2, async () => {
   await withLoopbackPolicy(["127.0.0.1"], async ({ port, hits }) => {
     await assert.rejects(safeFetch(`http://cattivo.example:${port("127.0.0.2")}/`, { timeoutMs: 2000 }), /privato/);
     assert.equal(hits["127.0.0.2"] ?? 0, 0);
@@ -93,7 +102,7 @@ test("SSRF: un nome che punta a un indirizzo privato non si contatta mai (nessun
   }, {});
 });
 
-test("SSRF: DNS rebinding — il controllo è sull'indirizzo della connessione, non su una risoluzione a parte", async () => {
+test("SSRF: DNS rebinding — il controllo è sull'indirizzo della connessione, non su una risoluzione a parte", needs2, async () => {
   // Il nome prima risponde con un indirizzo ammesso e poi con uno privato: la seconda risoluzione (quella della connessione) deve fallire.
   await withLoopbackPolicy(["127.0.0.1"], async ({ port, hits }) => {
     let n = 0;
@@ -113,7 +122,7 @@ test("SSRF: DNS rebinding — il controllo è sull'indirizzo della connessione, 
   }, {});
 });
 
-test("SSRF: i redirect si ricontrollano a ogni salto (anche verso IP letterali e nomi privati)", async () => {
+test("SSRF: i redirect si ricontrollano a ogni salto (anche verso IP letterali e nomi privati)", needs2, async () => {
   await withLoopbackPolicy(["127.0.0.1"], async ({ port, hits }) => {
     for (const target of [`http://cattivo.example:${port("127.0.0.2")}/segreto`, "http://10.0.0.1/", "http://169.254.169.254/latest/", "http://[::1]/", "file:///etc/passwd", "http://localhost/"]) {
       await assert.rejects(safeFetch(`http://buono.example:${port("127.0.0.1")}/rimanda?${encodeURIComponent(target)}`, { timeoutMs: 2000 }), () => true, target);
@@ -124,7 +133,7 @@ test("SSRF: i redirect si ricontrollano a ogni salto (anche verso IP letterali e
   });
 });
 
-test("SSRF: limite di redirect, dimensione (anche dopo la decompressione) e timeout", async () => {
+test("SSRF: limite di redirect, dimensione (anche dopo la decompressione) e timeout", needs2, async () => {
   const { gzipSync } = await import("node:zlib");
   await withLoopbackPolicy(["127.0.0.1"], async ({ port }) => {
     const base = `http://buono.example:${port("127.0.0.1")}`;

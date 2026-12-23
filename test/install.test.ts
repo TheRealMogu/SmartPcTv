@@ -43,9 +43,10 @@ test("install.sh: sudo solo dentro il blocco stampato; firewall con la rete rile
   assert.match(sh, /<key>SuccessfulExit<\/key><false\/>/, "macOS: riparte solo se esce con errore");
   assert.match(sh, /Restart=on-failure/, "Linux: invariato");
   // Socket di systemd: indirizzi fissati, mai tutte le interfacce; il servizio avvia Node direttamente (riceve i socket).
-  const listen = [...sh.matchAll(/ListenStream=(\S+)/g)].map((m) => m[1]);
-  assert.deepEqual(listen, ["127.0.0.1:$PORT", "$lan:$PORT"]);
-  assert.match(sh, /\$\{lan:\+ListenStream=/, "senza rete locale, solo 127.0.0.1");
+  const listen = [...sh.matchAll(/ListenStream=([^\s"]+)/g)].map((m) => m[1]);
+  assert.deepEqual(listen, ["127.0.0.1:$PORT", "$1:$PORT"]);
+  assert.match(sh, /\[ -z "\$1" \] \|\| printf '%s\\n' "ListenStream=\$1:\$PORT"/, "senza rete locale, solo 127.0.0.1");
+  assert.doesNotMatch(sh, /\$\(cat <</, "niente heredoc dentro $( ): la bash 3.2 di macOS non lo legge");
   assert.match(sh, /ExecStart=\$NODE --import tsx src\/main\.ts/);
 });
 

@@ -78,6 +78,16 @@ lan_ip_linux() {
   [ -n "$ip" ] && is_private_net "$ip" && echo "$ip"
 }
 
+# Unità del socket di systemd: indirizzi fissati adesso, mai 0.0.0.0; senza rete locale solo 127.0.0.1.
+# Con printf e non con un heredoc dentro $( ): la bash 3.2 di macOS non lo legge.
+socket_unit() {
+  printf '%s\n' "[Unit]" "Description=Salotto: avvio dal telefono" "PartOf=graphical-session.target" "" "[Socket]" \
+    "# Indirizzi fissati da install.sh (mai 0.0.0.0). Se l'indirizzo del PC cambia, rilancia ./install.sh." \
+    "ListenStream=127.0.0.1:$PORT"
+  [ -z "$1" ] || printf '%s\n' "ListenStream=$1:$PORT"
+  printf '%s\n' "# Si lega anche se la rete non è ancora pronta all'accesso." "FreeBind=yes" "" "[Install]" "WantedBy=graphical-session.target"
+}
+
 # ===================================================================== Linux
 linux_paths() {
   APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
@@ -210,22 +220,7 @@ UNIT
   lan=$(lan_ip_linux || true)
   [ -f "$UNITS/salotto.socket" ] && old_sock=$(cat "$UNITS/salotto.socket")
   local sock
-  sock=$(cat <<SOCKET
-[Unit]
-Description=Salotto: avvio dal telefono
-PartOf=graphical-session.target
-
-[Socket]
-# Indirizzi fissati da install.sh (mai 0.0.0.0). Se l'indirizzo del PC cambia, rilancia ./install.sh.
-ListenStream=127.0.0.1:$PORT
-${lan:+ListenStream=$lan:$PORT
-}# Si lega anche se la rete non è ancora pronta all'accesso.
-FreeBind=yes
-
-[Install]
-WantedBy=graphical-session.target
-SOCKET
-)
+  sock=$(socket_unit "$lan")
   printf '%s\n' "$sock" | put "$UNITS/salotto.socket" 644
   if [ -n "$lan" ]; then echo "indirizzi: 127.0.0.1 e $lan, porta $PORT"
   else warn "indirizzo di rete locale non trovato: il socket ascolta solo su 127.0.0.1 (il telefono non può avviare Salotto). Rilancia ./install.sh con la rete collegata."; fi

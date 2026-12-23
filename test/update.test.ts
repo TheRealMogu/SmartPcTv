@@ -245,7 +245,7 @@ test("aggiorna: git vero su cloni temporanei (avanti veloce, conflitto con un fi
     if (args.includes("restart")) restarts.push(args.at(-1)!);
     return "";
   };
-  const up = new Updater({ root: pc, marker: join(base, "m.json"), run, unit: () => "salotto.service", restartDelayMs: 0, restartTimeoutMs: 5 });
+  const up = new Updater({ root: pc, marker: join(base, "m.json"), run, service: linuxService, unit: () => "salotto.service", restartDelayMs: 0, restartTimeoutMs: 5 });
   const wait = async () => { const k = setInterval(() => {}, 5); try { await up.done; } finally { clearInterval(k); } return up.state(); };
 
   commit("a.txt", "uno", "Titolo con «accenti» e $(comando)");

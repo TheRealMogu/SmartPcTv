@@ -35,7 +35,14 @@ su GitHub Actions; **scritto, non provato** = codice o script presente, mai eseg
   - `install-macos.sh` resta come nome vecchio e rimanda a `install.sh`. Il suo LaunchAgent aveva `KeepAlive=true` (Salotto ripartiva anche dopo «Esci»): ora `SuccessfulExit=false`.
   - `install.ps1` sostituisce quello di prima (collegamento in Esecuzione automatica) con l'attività pianificata e il supervisore `scripts/salotto-win.ps1`; il vecchio collegamento si toglie.
   - CI: passo dell'installatore in prova su tutti e tre i sistemi.
-  - Prove: `test/doctor.test.ts` (tre sistemi simulati), `test/install.test.ts` (la prova non scrive nulla; sudo e comandi da amministratore solo stampati; firewall mai reset).
+  - Prove: `test/doctor.test.ts` (tre sistemi simulati), `test/install.test.ts` (la prova non scrive nulla; sudo e comandi da amministratore solo stampati; firewall mai reset).- Fasi D, E, F:
+  - **Avvio automatico con riavvio se si blocca, «Esci» resta chiuso**: Linux `Restart=on-failure` (invariato); macOS `KeepAlive` con `SuccessfulExit=false` + `RunAtLoad`; Windows attività pianificata all'accesso + supervisore `scripts/salotto-win.ps1` (0 = resta chiuso, 75 = aggiornamento, altro = riavvio dopo 3 s, 60 s se cade 5 volte in un minuto).
+  - Accesso automatico a GNOME: blocco di comandi documentato in `docs/INSTALLAZIONE.md` (sudo, lo lancia l'utente).
+  - Attivazione tramite socket di systemd: **non implementata, in attesa di scelta** (vedi Domande).
+  - macOS: LaunchAgent con Node di Homebrew, Chrome da `/Applications`, mouse CGEvent (ponte JXA, Accessibilità), volume con `osascript`, `pmset sleepnow`, `~/Applications/Salotto.app` per il doppio clic, `scripts/salotto-launch` e `scripts/salotto-api` sanno usare launchd e la cartella dati di macOS. App con permesso suo: **non costruita, in attesa di scelta**.
+  - Windows: **un solo PowerShell sempre attivo** (`scripts/bridge-win32.ps1` + `src/platform/line-bridge.ts`) per mouse, volume e sospensione, con richieste numerate (una risposta in ritardo non si scambia per un'altra). Prima il volume lanciava un PowerShell per pressione. «Sospendi» con `Application.SetSuspendState(Suspend)` invece di `rundll32`, che con l'ibernazione attiva ibernava. Il doctor stampa `powercfg /hibernate off` solo se serve.
+  - Prove: `test/line-bridge.test.ts`.
+- Documenti: `docs/INSTALLAZIONE.md` (nuovo), `docs/MULTIPIATTAFORMA.md` e README (IT/EN) con lo stato per sistema.
 
 ## Verificato
 
@@ -45,11 +52,19 @@ su GitHub Actions; **scritto, non provato** = codice o script presente, mai eseg
 
 ## Da provare (sulla macchina vera)
 
-- Tutto ciò che riguarda macOS e Windows oltre alla CI (scritto, non provato).
+- macOS (scritto, non provato): `./install.sh`, permesso Accessibilità a Node, mouse e scorrimento, volume, «Sospendi», «Esci» che resta chiuso, riavvio dopo un crash (`kill -9` del processo), aggiornamento dall'app (`launchctl kickstart`), doppio clic su `~/Applications/Salotto.app`, `npm run doctor`, `./install.sh --uninstall`.
+- Windows (scritto, non provato): `install.ps1` e il blocco da amministratore, attività pianificata all'accesso, mouse/volume con un solo PowerShell (Gestione attività: un solo `powershell.exe` figlio), «Sospendi» senza ibernare, «Esci» che resta chiuso, riavvio dopo un crash, aggiornamento dall'app (uscita 75), collegamenti nel menu Start, regola firewall dal telefono, `install.ps1 -Uninstall`.
 - `install.sh` su Debian vero (provato solo in un contenitore e con HOME finta).
 
 ## Domande aperte
 
+- **(b) Attivazione tramite socket di systemd** (aprendo la PWA con Salotto fermo, parte da solo). Il server oggi ascolta su 127.0.0.1 e sull'IP di rete locale, mai su 0.0.0.0: un socket di systemd deve elencare gli indirizzi, e l'IP di rete può cambiare (DHCP).
+  - **Opzione 1 — indirizzi fissati all'installazione.** `salotto.socket` con `ListenStream=127.0.0.1:3000` e `ListenStream=<IP rilevato>:3000`, `FreeBind=yes` (si lega anche se la rete non c'è ancora); il server prende i socket da systemd invece di aprirli. Pro: semplice, stessa politica di oggi. Contro: se il router dà un altro IP, il socket resta sul vecchio finché non si rilancia `./install.sh` (o si fissa l'IP con una prenotazione DHCP sul router).
+  - **Opzione 2 — indirizzi aggiornati da soli.** Come la 1, più uno script del dispatcher di NetworkManager (in `/etc`, installato da te con sudo) che, quando l'indirizzo cambia, riscrive l'IP nel socket e lo riavvia. Pro: segue il DHCP senza interventi. Contro: un pezzo in più con privilegi, più difficile da provare, e un attimo di irraggiungibilità a ogni cambio.
+  - In entrambi i casi la pagina «Salotto non risponde» con «Riprova» deve aspettare il primo avvio lento (Chrome compreso): va allungata l'attesa prima di dichiarare l'errore.
+- **(a) App «Salotto» con permesso Accessibilità suo (macOS)**. Oggi il permesso va dato a Node.
+  - **Opzione 1 — nessuna app, permesso a Node.** Pro: niente da costruire. Contro: aggiornando Node con Homebrew cambia il binario e il permesso può sparire (il doctor lo segnala, si ridà a mano).
+  - **Opzione 2 — piccola app ponte del mouse** (applet AppleScript/JXA compilata sul Mac con `osacompile` e firmata localmente con `codesign -s -`), che riceve i comandi del mouse come oggi lo script JXA. Pro: il permesso resta legato all'app e sopravvive agli aggiornamenti di Node. Contro: più codice, e ogni volta che l'app si ricostruisce (aggiornamento del repo) il permesso va ridato.
 - **Lock di istanza unica su Windows**: la prova «avvii simultanei sopra un lock vecchio» è fallita una volta su due in CI (Windows). Leggendo il codice c'è una finestra stretta in cui, mentre due avvii si contendono un lock vecchio, un terzo può crearne uno nuovo: due vincitori. È logica comune anche a Debian (dove la prova passa): non l'ho cambiata. Da decidere se rivederla.
 - **Prova «migrazione: il Chrome di una versione precedente…»** (Linux): fallita una volta in locale durante `npm test` completo, poi passata tre volte di fila da sola. Da tenere d'occhio.
 - **Prova con Chrome reale su Ubuntu (CI)**: fallita una volta su tre (DevToolsActivePort non comparso in tempo); qui passa sempre. Sembra lentezza del runner.

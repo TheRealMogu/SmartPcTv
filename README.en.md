@@ -141,7 +141,13 @@ Full list of checks and residual risks: [docs/SICUREZZA.md](docs/SICUREZZA.md) (
 
 ## Other systems
 
-Code for Windows and macOS exists (`install.ps1`, `install-macos.sh`), but it is **experimental and not tested** on real machines. Status and analysis: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md) (Italian).
+| System | Install | Status |
+|---|---|---|
+| Linux (Debian, GNOME/Wayland) | `./install.sh` | Tested |
+| macOS | `./install.sh` | Experimental: written, not tested on a Mac |
+| Windows 10/11 | `install.ps1` | Experimental: written, not tested on Windows |
+
+Every installer has a dry-run mode (`--dry-run` / `-DryRun`) and an uninstall option; commands that need privileges are printed, never run. Final check: `npm run doctor`. Details: [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md); status and analysis: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md) (Italian).
 
 ## License
 

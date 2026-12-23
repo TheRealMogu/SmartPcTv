@@ -141,7 +141,13 @@ Controlli completi e rischi residui: [docs/SICUREZZA.md](docs/SICUREZZA.md).
 
 ## Altri sistemi
 
-Il codice per Windows e macOS esiste (`install.ps1`, `install-macos.sh`), ma è **sperimentale e non provato** su macchine reali. Stato e analisi: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
+| Sistema | Installazione | Stato |
+|---|---|---|
+| Linux (Debian, GNOME/Wayland) | `./install.sh` | Provato |
+| macOS | `./install.sh` | Sperimentale: scritto, non provato su un Mac |
+| Windows 10/11 | `install.ps1` | Sperimentale: scritto, non provato su un Windows |
+
+Ogni installatore ha la modalità prova (`--dry-run` / `-DryRun`) e la disinstallazione; i comandi con privilegi si stampano, non si eseguono. Controllo finale: `npm run doctor`. Dettagli: [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md); stato e analisi: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
 
 ## Licenza
 

@@ -2,13 +2,20 @@
 
 Il documento elenca ciò che era specifico di Linux, propone l'equivalente su Windows 11 e macOS e disegna lo strato `src/platform/`.
 
-## Stato (dopo il via libera)
+## Stato (porting)
+
+Installazione per sistema: [INSTALLAZIONE.md](INSTALLAZIONE.md). Avanzamento, verifiche e domande: [PORTING-STATO.md](PORTING-STATO.md).
 
 | Parte | Stato |
 |---|---|
-| `src/platform/` con interfaccia unica; Linux spostato dietro di essa | Fatto, comportamento invariato, provato |
-| macOS: dati, Chrome, volume (`osascript`), sospendi/spegni (`pmset`), mouse (ponte JXA `scripts/pointer-darwin.js`), `install-macos.sh` | Scritto, **non provato su un Mac**: sono provati solo i pezzi puri (lettura del volume, ricerca di Chrome, protocollo del mouse, comandi lanciati) |
-| Windows 11: dati, Chrome, volume (`scripts/volume-win32.ps1`), sospendi/spegni, mouse (`scripts/pointer-win32.ps1`), `install.ps1` | Scritto, **non provato su un Windows**: stessa limitazione |
+| `src/platform/` con interfaccia unica; Linux spostato dietro di essa (processi, rotta, strumenti, servizio compresi) | Fatto, comportamento invariato, **provato** su Linux |
+| Riconoscimento del Chrome di Salotto senza `/proc` (`ps` su macOS, `Get-CimInstance` su Windows) | Scritto, provato solo con sistemi simulati |
+| Indirizzo del QR: rotta predefinita, interfacce virtuali escluse per sistema | Scritto, provato con interfacce simulate |
+| Aggiornamento dall'app: `systemctl --user` / `launchctl kickstart` / supervisore dell'attività pianificata | Linux invariato e provato; macOS e Windows simulati |
+| Installatori (`install.sh` Linux e macOS, `install.ps1`) con `--dry-run`, `--uninstall`, privilegi stampati | Linux provato in contenitore (stessi file di prima); macOS e Windows solo in modalità prova nella CI |
+| `npm run doctor` | Provato su Linux; macOS e Windows simulati |
+| macOS: LaunchAgent, Chrome, volume (`osascript`), sospendi (`pmset sleepnow`), mouse (ponte JXA, Accessibilità), app per il doppio clic | **Scritto, non provato su un Mac** |
+| Windows: attività pianificata con supervisore, un solo PowerShell per mouse/volume/sospensione (`scripts/bridge-win32.ps1`), firewall Privato | **Scritto, non provato su un Windows** |
 | Uscita audio su Windows e macOS | Non fatta: la voce sparisce dall'interfaccia (`audio: null`) |
 | Scorciatoia globale su Windows e macOS | Non fatta (facoltativa) |
 | Uso di Chrome (DevTools), server, telefono, TV | Indipendenti dal sistema: invariati |
@@ -65,7 +72,7 @@ Proposta: all'inizio volume su entrambe, scelta dell'uscita come funzione facolt
 
 | | Windows 11 | macOS |
 |---|---|---|
-| Sospendi | `rundll32.exe powrprof.dll,SetSuspendState 0,1,0` (attenzione: con l'ibernazione attiva ibernare) | `pmset sleepnow` |
+| Sospendi | `Application.SetSuspendState(Suspend)` dal ponte PowerShell (prima: `rundll32 … SetSuspendState`, che con l'ibernazione attiva ibernava) | `pmset sleepnow` |
 | Spegni | `shutdown /s /t 0` | `osascript -e 'tell app "System Events" to shut down'` |
 | Pro | Comandi di sistema, nessun privilegio extra | Idem |
 | Contro | Il comando di sospensione dipende dall'impostazione di ibernazione | Lo spegnimento via System Events chiede il permesso *Automazione* |
@@ -161,4 +168,4 @@ Regole dello strato:
 | Test | Nessuna macchina Windows o macOS è disponibile in questo ambiente: serve qualcuno che provi |
 | Manutenzione | Tre piattaforme triplicano i casi da verificare a ogni versione di Chrome |
 
-Il lavoro su Windows e macOS è fermo: resta sperimentale e non provato.
+Windows e macOS restano sperimentali finché non sono provati su macchine vere.

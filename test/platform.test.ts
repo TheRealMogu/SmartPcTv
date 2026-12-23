@@ -69,10 +69,10 @@ test("Windows: lettura del volume e ricerca di Chrome", async () => {
   assert.deepEqual(parseVolume("45 0\r\n"), { percent: 45, muted: false });
   assert.deepEqual(parseVolume("0 1"), { percent: 0, muted: true });
   assert.throws(() => parseVolume("errore"));
-  const r = recorder({});
-  const run: Run = async (f, a) => (r.calls.push([f, ...a].join(" ")), { stdout: "30 0" });
-  assert.deepEqual(await win32Volume(run).step(5), { percent: 30, muted: false });
-  assert.ok(r.calls.some((c) => /volume-win32\.ps1 set 35$/.test(c)));
+  const asked: string[] = [];
+  const vol = win32Volume(async (line) => (asked.push(line), line === "v set 35" ? "35 0" : "30 0"));
+  assert.deepEqual(await vol.step(5), { percent: 35, muted: false });
+  assert.deepEqual(asked, ["v get", "v set 35"], "una richiesta al ponte già aperto, nessun processo nuovo");
   assert.equal(winChrome({ ProgramFiles: "C:\\P", LOCALAPPDATA: "C:\\L" }, () => false), "chrome.exe");
   assert.match(winChrome({ ProgramFiles: "C:\\P", LOCALAPPDATA: "C:\\L" }, (p) => p.startsWith("C:\\L")), /^C:\\L/);
 });

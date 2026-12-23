@@ -30,7 +30,7 @@ test("install.sh --dry-run: nessun file scritto, comandi solo mostrati, blocco d
 });
 
 test("install.sh: sudo solo dentro il blocco stampato; firewall con la rete rilevata, mai reset o disattivazione", () => {
-  for (const [i, line] of sh.split("\n").entries()) {
+  for (const [i, line] of sh.split(/\r?\n/).entries()) {
     const code = line.replace(/^\s*#.*$/, "");
     if (!/\bsudo\b/.test(code)) continue;
     assert.match(code, /^\s*(.*\bpriv "|.*priv "\$|echo |note )/, `riga ${i + 1}: sudo fuori dal blocco stampato: ${line.trim()}`);
@@ -38,7 +38,7 @@ test("install.sh: sudo solo dentro il blocco stampato; firewall con la rete rile
   assert.doesNotMatch(sh, /ufw (reset|disable)|firewall-cmd --(panic|set-default-zone)|systemctl (stop|disable) (ufw|firewalld)|socketfilterfw --setglobalstate off/);
   assert.match(sh, /ufw allow from \$subnet to any port \$PORT proto tcp/);
   assert.match(sh, /source address=\\"\$subnet\\" port port=\\"\$PORT\\"/);
-  const code = sh.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const code = sh.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
   assert.doesNotMatch(code, /curl[^\n]*\|\s*(ba)?sh/, "mai curl | bash");
   assert.match(sh, /<key>SuccessfulExit<\/key><false\/>/, "macOS: riparte solo se esce con errore");
   assert.match(sh, /Restart=on-failure/, "Linux: invariato");
@@ -47,7 +47,7 @@ test("install.sh: sudo solo dentro il blocco stampato; firewall con la rete rile
 test("install.ps1: amministratore solo nel blocco stampato; regola Privata con la rete rilevata; -DryRun", () => {
   assert.match(ps, /param\(\[switch\]\$DryRun, \[switch\]\$Uninstall/);
   for (const cmd of ["New-NetFirewallRule", "Remove-NetFirewallRule", "Set-NetConnectionProfile", "winget install", "powercfg"]) {
-    for (const line of ps.split("\n").filter((l) => l.includes(cmd))) assert.match(line, /\$Priv\.Add\(/, `${cmd} eseguito invece che stampato: ${line.trim()}`);
+    for (const line of ps.split(/\r?\n/).filter((l) => l.includes(cmd))) assert.match(line, /\$Priv\.Add\(/, `${cmd} eseguito invece che stampato: ${line.trim()}`);
   }
   assert.match(ps, /-Profile Private/);
   assert.match(ps, /-RemoteAddress \$\(\$lan\.Subnet\)/);

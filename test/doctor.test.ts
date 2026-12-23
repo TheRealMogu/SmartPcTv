@@ -18,7 +18,7 @@ function deps(id: "linux" | "darwin" | "win32", answers: Record<string, string |
   return {
     calls, run, uid: 501, node: "/usr/bin/node", execPath: "/usr/bin/node", nodeVersion: "v22.5.0", port: 3000, dataDir: "/dati",
     platform: { id, chromeBin: () => bin, tools: () => ({ git: "git", node: "/usr/bin/node", npm: "npm", path: "", keepEnv: [], warnings: [] }) },
-    env: { PATH: "/usr/bin" }, exists: (p) => p === bin || p === "/usr/bin/google-chrome-stable",
+    env: { PATH: "/usr/bin" }, exists: (p) => p === bin || /[\\/]usr[\\/]bin[\\/]google-chrome-stable$/.test(p),
     canWrite: async () => true, status: async () => 200, portFree: async () => false, lanIp: () => "10.0.0.1", dirMode: () => 0o40700,
     ...over,
   };

@@ -1,9 +1,10 @@
-// Windows 11. PowerShell per volume e mouse, comandi di sistema per l'alimentazione. Non provato su un Windows vero.
+// Windows 11. Un solo PowerShell sempre attivo per volume, mouse e sospensione, comandi di sistema per l'alimentazione. Non provato su un Windows vero.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { LineBridge } from "./line-bridge.js";
 import { ScriptPointer } from "./script-pointer.js";
 import { backgroundValue, firstExisting, mainChromeProcesses, parsePidLines, stableNode } from "./common.js";
 import type { Platform, PowerControl, Processes, Routes, Run, ServiceControl, Tools, VolumeControl, VolumeState } from "./types.js";
@@ -26,29 +27,33 @@ export function chromePath(env: Record<string, string | undefined> = process.env
   return roots.map((r) => join(r, tail)).find(exists) ?? "chrome.exe";
 }
 
-export function win32Volume(run: Run = realRun): VolumeControl {
-  const ps = (...a: string[]) => run("powershell.exe", [...PS, join(SCRIPTS, "volume-win32.ps1"), ...a]);
-  const get = async () => parseVolume((await ps("get")).stdout);
+/** Un solo PowerShell sempre attivo per mouse, volume e sospensione (scripts/bridge-win32.ps1), creato al primo uso. */
+let shared: LineBridge | null = null;
+export const win32Bridge = (): LineBridge => (shared ??= new LineBridge("powershell.exe", [...PS, join(SCRIPTS, "bridge-win32.ps1")], undefined, "ponte-windows"));
+export type Request = (line: string) => Promise<string>;
+const bridgeRequest: Request = (line) => win32Bridge().request(line);
+
+export function win32Volume(req: Request = bridgeRequest): VolumeControl {
+  const get = async () => parseVolume(await req("v get"));
   return {
     get,
     async step(delta) {
       const cur = await get();
       const next = Math.min(100, Math.max(0, cur.percent + Math.round(delta)));
-      if (delta > 0 && cur.muted) await ps("mute", "0");
-      await ps("set", String(next));
-      return get();
+      if (delta > 0 && cur.muted) await req("v mute 0");
+      return parseVolume(await req(`v set ${next}`));
     },
   };
 }
 
-export function win32Power(run: Run = realRun): PowerControl {
+export function win32Power(req: Request = bridgeRequest, run: Run = realRun): PowerControl {
   return {
     async can() {
       return "yes";
     },
     run(action) {
-      // Con l'ibernazione attiva questo comando iberna invece di sospendere: dipende dalle impostazioni di Windows.
-      const p = action === "suspend" ? run("rundll32.exe", ["powrprof.dll,SetSuspendState", "0,1,0"]) : run("shutdown", ["/s", "/t", "0"]);
+      // Sospensione con PowerState.Suspend dal ponte: non iberna anche se l'ibernazione è attiva (non provato).
+      const p = action === "suspend" ? req("p suspend") : run("shutdown", ["/s", "/t", "0"]);
       p.catch((e: Error) => console.error(`[power] ${action}: ${e.message}`));
     },
   };
@@ -121,7 +126,7 @@ export const win32: Platform = {
   dataDir: () => join(process.env.APPDATA ?? join(process.env.USERPROFILE ?? ".", "AppData", "Roaming"), "Salotto"),
   chromeBin: () => chromePath(),
   chromeArgs: [],
-  createPointer: () => new ScriptPointer("powershell.exe", [...PS, join(SCRIPTS, "pointer-win32.ps1")]),
+  createPointer: () => new ScriptPointer(win32Bridge()),
   volume: win32Volume(),
   audio: null,
   power: win32Power(),

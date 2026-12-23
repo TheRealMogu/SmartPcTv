@@ -3,42 +3,25 @@
 //   m DX DY        movimento relativo in pixel
 //   d L|R          pulsante giù        u L|R   pulsante su
 //   w DX DY        rotellina in tacche (DY > 0 = la pagina scorre verso il basso)
-import { spawn, type ChildProcess } from "node:child_process";
+import { LineBridge, type Spawn } from "./line-bridge.js";
 import { clampScroll, type Button, type PointerInput } from "./types.js";
 
-export type Spawn = (file: string, args: string[]) => ChildProcess;
-const realSpawn: Spawn = (file, args) => spawn(file, args, { stdio: ["pipe", "ignore", "pipe"] });
+export type { Spawn };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const B = (b: Button) => (b === "right" ? "R" : "L");
 
 export class ScriptPointer implements PointerInput {
-  private proc: ChildProcess | null = null;
+  private readonly bridge: LineBridge;
   private wheelX = 0;
   private wheelY = 0;
 
-  constructor(
-    private readonly file: string,
-    private readonly args: string[],
-    private readonly spawnFn: Spawn = realSpawn,
-  ) {}
-
-  private bridge(): ChildProcess {
-    if (this.proc && this.proc.exitCode === null && !this.proc.killed) return this.proc;
-    const p = this.spawnFn(this.file, this.args);
-    p.stderr?.on("data", (d: Buffer) => console.error(`[input] ${d.toString().trim()}`));
-    p.on("error", (e) => console.error(`[input] ponte non avviabile: ${e.message}`));
-    p.on("exit", () => {
-      if (this.proc === p) this.proc = null;
-    });
-    p.stdin!.on("error", () => {});
-    this.proc = p;
-    return p;
+  /** Con un nome di file avvia un suo processo; con un LineBridge usa quello (Windows: un solo processo anche per il volume). */
+  constructor(file: string | LineBridge, args: string[] = [], spawnFn?: Spawn) {
+    this.bridge = typeof file === "string" ? new LineBridge(file, args, spawnFn, "input") : file;
   }
 
   private send(line: string): void {
-    const p = this.bridge();
-    if (!p.stdin!.writable) throw new Error("ponte input non disponibile");
-    p.stdin!.write(line + "\n");
+    this.bridge.send(line);
   }
 
   move(dx: number, dy: number): void {
@@ -73,7 +56,6 @@ export class ScriptPointer implements PointerInput {
     this.send(`w ${ix} ${iy}`);
   }
   close(): void {
-    this.proc?.stdin?.end();
-    this.proc = null;
+    this.bridge.close();
   }
 }

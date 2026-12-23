@@ -81,3 +81,19 @@ export async function realChrome(bin: string, port: number, handler: RequestList
   };
   return { http, cdp: c.cdp, ev, open, stop };
 }
+
+/**
+ * Permessi POSIX di un file o di una cartella. Windows non li ha (la cartella dati sta nel profilo utente, protetta
+ * dalle ACL): lì il controllo si salta, il resto della prova no.
+ */
+export async function assertMode(path: string, mode: number, message?: string): Promise<void> {
+  if (process.platform === "win32") return;
+  const { stat } = await import("node:fs/promises");
+  const got = (await stat(path)).mode & 0o777;
+  if (got !== mode) throw new Error(`${message ?? path}: permessi ${got.toString(8)}, attesi ${mode.toString(8)}`);
+}
+
+/** Opzione `skip` per le prove che hanno senso solo su alcuni sistemi: false se si gira, altrimenti il motivo. */
+export function onlyOn(systems: NodeJS.Platform[], why: string): false | string {
+  return systems.includes(process.platform) ? false : `solo ${systems.join("/")}: ${why}`;
+}

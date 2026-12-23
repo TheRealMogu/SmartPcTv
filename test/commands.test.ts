@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCommand } from "../src/commands.js";
+import { onlyOn } from "./helpers.js";
 
 test("move: numeri obbligatori", () => {
   assert.deepEqual(parseCommand({ type: "move", dx: 3, dy: -2 }), { type: "move", dx: 3, dy: -2 });
@@ -108,7 +109,7 @@ test("scroll: Pointer e ScriptPointer limitano anche chi li chiama senza passare
   assert.deepEqual(sent, [`2 8 ${-MAX_SCROLL} 2 6 ${MAX_SCROLL} 0 0 0`]);
 });
 
-test("uinput-bridge.py: un valore fuori intervallo non ferma il processo", () => {
+test("uinput-bridge.py: un valore fuori intervallo non ferma il processo", { skip: onlyOn(["linux"], "il ponte uinput esiste solo su Linux") }, () => {
   // Un piccolo ricevitore su socket unix a datagrammi (Node non li sa fare) fa da ydotoold.
   const py = `
 import os, socket, subprocess, sys, tempfile

@@ -1,12 +1,12 @@
-import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
+import { platform } from "./platform/index.js";
+import type { Routes } from "./platform/types.js";
 
 export interface LanInfo {
   ip: string;
 }
 
-/** Interfacce virtuali (Docker, VPN, macchine virtuali): mai usate per il telefono. */
-const VIRTUAL = /^(lo|docker|br-|veth|virbr|tun|tap|wg|tailscale|zt|vmnet|vboxnet)/;
+
 
 export function isLoopbackAddr(a?: string): boolean {
   return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
@@ -90,26 +90,19 @@ export function isPrivateAddress(addr: string): boolean {
   return false;
 }
 
-function defaultRouteIface(): string | null {
-  try {
-    for (const line of readFileSync("/proc/net/route", "utf8").split("\n").slice(1)) {
-      const f = line.split("\t");
-      if (f[1] === "00000000" && f[0]) return f[0];
-    }
-  } catch {
-    /* non Linux */
-  }
-  return null;
-}
-
-/** Interfaccia di rete locale da cui il telefono raggiunge il mini PC. */
-export function lanInfo(): LanInfo | null {
-  const ifaces = networkInterfaces();
-  const wanted = process.env.SALOTTO_LAN_IP;
-  const preferred = defaultRouteIface();
+/**
+ * Interfaccia di rete locale da cui il telefono raggiunge il PC: prima quella con la rotta predefinita
+ * (letta dal sistema: /proc/net/route, `route -n get default`, Get-NetRoute), mai una virtuale.
+ */
+export function lanInfo(
+  ifaces: ReturnType<typeof networkInterfaces> = networkInterfaces(),
+  routes: Routes = platform().routes,
+  wanted: string | undefined = process.env.SALOTTO_LAN_IP,
+): LanInfo | null {
+  const preferred = routes.defaultInterface();
   const names = Object.keys(ifaces).sort((a, b) => Number(b === preferred) - Number(a === preferred));
   for (const name of names) {
-    if (VIRTUAL.test(name)) continue;
+    if (routes.isVirtual(name)) continue;
     for (const a of ifaces[name] ?? []) {
       if (a.family !== "IPv4" || a.internal || !isPrivateV4(a.address)) continue;
       if (wanted && a.address !== wanted) continue;

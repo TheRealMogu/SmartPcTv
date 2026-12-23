@@ -8,6 +8,7 @@ import { linux, linuxAudio, linuxPower, linuxVolume } from "../src/platform/linu
 import { lockFilePath } from "../src/instance.js";
 import { Pointer } from "../src/input.js";
 import type { Run } from "../src/platform/types.js";
+import { onlyOn } from "./helpers.js";
 
 const recorder = (answers: Record<string, string> = {}) => {
   const calls: string[] = [];
@@ -62,7 +63,7 @@ test("Linux: cartella dati, nome di Chrome e piattaforma", () => {
   assert.equal(linux.chromeBin(), "google-chrome-stable");
 });
 
-test("Linux: percorsi di config senza variabili d'ambiente (cartella dati, profilo dedicato, Chrome)", () => {
+test("Linux: percorsi di config senza variabili d'ambiente (cartella dati, profilo dedicato, Chrome)", { skip: onlyOn(["linux", "darwin"], "percorsi POSIX") }, () => {
   const code = `import("./src/config.ts").then((c) => console.log(JSON.stringify([c.CONFIG_DIR, c.CHROME_PROFILE_DIR, c.CHROME_BIN, c.SITES_FILE])))`;
   const env = { ...process.env };
   delete env.SALOTTO_DIR;
@@ -76,7 +77,7 @@ test("Linux: percorsi di config senza variabili d'ambiente (cartella dati, profi
   assert.equal(sites, join(homedir(), ".config", "salotto", "sites.json"));
 });
 
-test("Linux: file di blocco — XDG_RUNTIME_DIR, altrimenti /tmp, mai TMPDIR", () => {
+test("Linux: file di blocco — XDG_RUNTIME_DIR, altrimenti /tmp, mai TMPDIR", { skip: onlyOn(["linux", "darwin"], "percorsi POSIX") }, () => {
   assert.equal(lockFilePath({ XDG_RUNTIME_DIR: "/run/user/1000" }, "linux", "/altro"), "/run/user/1000/salotto.lock");
   assert.equal(lockFilePath({}, "linux", "/altro"), "/tmp/salotto.lock");
   assert.equal(lockFilePath({ TMPDIR: "/var/tmp/sessione" }, "linux", "/var/tmp/sessione"), "/tmp/salotto.lock", "TMPDIR non sposta il lock");

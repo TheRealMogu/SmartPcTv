@@ -11,6 +11,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { ensureChrome, parseActivePort, parseCmdline, prepareProfile, profileUser, quitChrome, resolveProfile, sameBrowser, verifyBrowser, watchChrome, type BrowserSite, type ChromeCheckError } from "../src/chrome.js";
+import { assertMode, onlyOn } from "./helpers.js";
 
 interface Fake { port: number; id: string; methods: string[]; closed: boolean; stop: () => Promise<void> }
 
@@ -149,15 +150,15 @@ test("profilo: un collegamento che esce dalla cartella dati non fa cambiare perm
     const link = join(t.data, "profilo-collegato");
     await symlink(elsewhere, link);
     await assert.rejects(prepareProfile({ profile: link, dataDir: t.data }), /non sta dentro/);
-    assert.equal((await stat(elsewhere)).mode & 0o777, 0o755, "la cartella fuori non è stata toccata");
+    await assertMode(elsewhere, 0o755, "la cartella fuori non è stata toccata");
     // Profilo normale: creato 0700, e il file della porta vecchio viene tolto.
     const fresh = join(t.data, "nuovo-profilo");
     const real = await prepareProfile({ profile: fresh, dataDir: t.data });
-    assert.equal((await stat(real)).mode & 0o777, 0o700);
+    await assertMode(real, 0o700);
     await writeFile(join(real, "DevToolsActivePort"), "1\n/devtools/browser/x");
     await chmod(real, 0o755);
     await prepareProfile({ profile: fresh, dataDir: t.data });
-    assert.equal((await stat(real)).mode & 0o777, 0o700);
+    await assertMode(real, 0o700);
     await assert.rejects(stat(join(real, "DevToolsActivePort")));
   } finally { await rm(elsewhere, { recursive: true, force: true }); await t.done(); }
 });
@@ -225,28 +226,28 @@ test("profilo: percorso esterno, relativo che esce o uguale alla cartella dati �
       await assert.rejects(prepareProfile({ profile, dataDir: data }), /non sta dentro/, profile);
       await assert.rejects(stat(data), /ENOENT/, `cartella dati creata con ${profile}`);
       await assert.rejects(stat(join(outside, "profilo")), /ENOENT/, `profilo esterno creato con ${profile}`);
-      assert.equal((await stat(outside)).mode & 0o777, 0o755, `permessi cambiati fuori con ${profile}`);
+      await assertMode(outside, 0o755, `permessi cambiati fuori con ${profile}`);
     }
     // Cartella dati che esiste già (0755): profilo sbagliato → permessi della cartella dati invariati.
     await mkdir(data, { mode: 0o755 });
     await chmod(data, 0o755);
     for (const profile of ["../fuori/profilo", data, "."]) {
       await assert.rejects(prepareProfile({ profile, dataDir: data }), /non sta dentro/, profile);
-      assert.equal((await stat(data)).mode & 0o777, 0o755, `permessi della cartella dati cambiati con ${profile}`);
+      await assertMode(data, 0o755, `permessi della cartella dati cambiati con ${profile}`);
     }
     // Un collegamento dentro la cartella dati che porta fuori: anche un sotto-percorso ancora da creare è rifiutato.
     await symlink(outside, join(data, "scorciatoia"));
     await assert.rejects(prepareProfile({ profile: join(data, "scorciatoia", "nuovo"), dataDir: data }), /non sta dentro/);
     await assert.rejects(stat(join(outside, "nuovo")));
-    assert.equal((await stat(data)).mode & 0o777, 0o755);
+    await assertMode(data, 0o755);
     // Cartella dati relativa: rifiutata (non si risolve mai rispetto alla cartella corrente).
     await assert.rejects(prepareProfile({ profile: "chrome-profile", dataDir: "dati-relativi" }), /assoluto/);
     await assert.rejects(stat(join(process.cwd(), "dati-relativi")));
     // Profilo relativo buono: nasce dentro la cartella dati, non nella cartella corrente.
     const real = await prepareProfile({ profile: "chrome-profile", dataDir: data });
     assert.equal(real, join(await realpath(data), "chrome-profile"));
-    assert.equal((await stat(real)).mode & 0o777, 0o700);
-    assert.equal((await stat(data)).mode & 0o777, 0o700, "solo ora la cartella dati diventa privata");
+    await assertMode(real, 0o700);
+    await assertMode(data, 0o700, "solo ora la cartella dati diventa privata");
     await assert.rejects(stat(join(process.cwd(), "chrome-profile")));
   } finally { await rm(base, { recursive: true, force: true }); }
 });
@@ -315,7 +316,7 @@ test("migrazione: profilo tenuto dal Chrome nostro (porta 0) ma non verificabile
   } finally { holder.kill(); await t.done(); }
 });
 
-test("migrazione: il Chrome di una versione precedente (profilo dedicato, niente porta 0) si chiude e si rilancia", async () => {
+test("migrazione: il Chrome di una versione precedente (profilo dedicato, niente porta 0) si chiude e si rilancia", { skip: onlyOn(["linux"], "le versioni precedenti di Salotto esistevano solo su Linux; la chiusura usa SIGTERM") }, async () => {
   const t = await setup();
   const mod = await import("../src/chrome.js");
   const real = await realpath(t.profile);

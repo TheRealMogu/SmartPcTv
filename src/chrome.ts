@@ -7,6 +7,8 @@ import { debugBase, debugState, type PortState } from "./devtools.js";
 import WebSocket from "ws";
 import { isWebUrl } from "./sites.js";
 import { CHROME_BIN, CONFIG_DIR, CHROME_PROFILE_DIR, DEBUG_HOST, TV_URL } from "./config.js";
+import { platform } from "./platform/index.js";
+import { usesProfile } from "./platform/common.js";
 
 interface Target {
   id: string;
@@ -214,15 +216,14 @@ async function pidAlive(pid: number): Promise<boolean> {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EPERM") return false;
   }
-  const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => null);
-  return stat === null || !/^\d+ \(.*\) Z/s.test(stat);
+  return !(await platform().processes.isZombie(pid));
 }
 
 /** Chi tiene aperto il profilo secondo Chrome stesso (`SingletonLock`, collegamento `<computer>-<pid>`). */
 export interface ProfileUser {
   /** 0 se non si sa (altro computer, forma sconosciuta): nel dubbio il profilo si considera in uso. */
   pid: number;
-  /** Argomenti del processo letti da /proc; null se non leggibili. */
+  /** Argomenti del processo (da /proc su Linux, da ps o Get-CimInstance altrove); null se non leggibili. */
   args: string[] | null;
   /** Il processo usa esattamente il profilo dedicato (un solo --user-data-dir, assoluto, stesso percorso vero). */
   ours: boolean;
@@ -273,17 +274,28 @@ async function userDataDirs(cmd: { args: string[]; title: string | null }): Prom
  */
 export async function profileUser(profile: string): Promise<ProfileUser | null> {
   const target = await readlink(join(profile, "SingletonLock")).catch(() => null);
-  if (target === null) return null;
+  if (target === null) return platform().processes.profileLockHasPid ? null : profileUserFromProcesses(profile);
   const m = /^(.+)-(\d+)$/.exec(target);
   if (!m || m[1] !== hostname()) return { pid: 0, args: null, ours: false };
   const pid = Number(m[2]);
   if (pid <= 1 || pid === process.pid || !(await pidAlive(pid))) return null;
-  const cmd = await readFile(`/proc/${pid}/cmdline`, "utf8").then(parseCmdline, () => null);
+  const cmd = await platform().processes.commandLine(pid).then((t) => (t === null ? null : parseCmdline(t)), () => null);
   if (!cmd) return { pid, args: null, ours: false };
   const dirs = await userDataDirs(cmd);
   if (dirs.length === 0) return null; // pid riusato da un altro programma: il lock è vecchio
   const ours = dirs.length === 1 && isAbsolute(dirs[0]!) && (await realpath(dirs[0]!).catch(() => null)) === profile;
   return { pid, args: cmd.args, ours };
+}
+
+/**
+ * Windows: il profilo non ha un `SingletonLock` con il pid. Si cercano i processi principali di Chrome con
+ * esattamente questo `--user-data-dir`. Gli argomenti non si restituiscono (args null): così un Chrome trovato
+ * qui non viene mai chiuso da Salotto, si mostra solo il messaggio sulla TV.
+ */
+async function profileUserFromProcesses(profile: string): Promise<ProfileUser | null> {
+  const procs = await platform().processes.chromeProcesses().catch(() => []);
+  const hit = procs.find((p) => usesProfile(p.commandLine, profile, true));
+  return hit ? { pid: hit.pid, args: null, ours: true } : null;
 }
 
 /** Il Chrome di una versione precedente di Salotto: profilo dedicato ma senza porta 0, quindi senza DevToolsActivePort. */
@@ -339,10 +351,8 @@ export async function launchChrome(): Promise<void> {
     // (con una porta fissa non scrive quel file, e senza il file l'identità non si può verificare).
     "--remote-debugging-port=0",
     `--remote-debugging-address=${DEBUG_HOST}`,
-    // Cookie e password cifrati con una chiave fissa, non con quella del
-    // portachiavi GNOME: i login restano validi anche se il portachiavi è
-    // bloccato (login automatico, avvio da systemd) o cambia stato tra due avvii.
-    ...(process.platform === "linux" ? ["--password-store=basic", "--ozone-platform-hint=auto"] : []),
+    // Argomenti propri del sistema (su Linux: password-store=basic e ozone, vedi src/platform/linux.ts).
+    ...platform().chromeArgs,
     "--start-fullscreen",
     "--no-first-run",
     "--no-default-browser-check",

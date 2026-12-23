@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
+import { assertMode } from "./helpers.js";
 
 const dir = await mkdtemp(join(tmpdir(), "salotto-test-"));
 process.env.SALOTTO_DIR = dir;
@@ -303,8 +304,8 @@ test("WebSocket: comando 'open' di un sito e 'power' richiedono di essere autent
 });
 
 test("file privati: devices.json e local.token 0600, cartella 0700", async () => {
-  for (const f of ["devices.json", "local.token"]) assert.equal((await stat(join(dir, f))).mode & 0o777, 0o600, f);
-  assert.equal((await stat(dir)).mode & 0o777, 0o700);
+  for (const f of ["devices.json", "local.token"]) await assertMode(join(dir, f), 0o600, f);
+  await assertMode(dir, 0o700);
   const raw = await readFile(join(dir, "devices.json"), "utf8");
   assert.ok(!raw.includes(pcToken()), "nel file c'è solo l'impronta del token");
 });
@@ -567,8 +568,8 @@ test("sicurezza: corpo JSON enorme rifiutato (limite 64 KB), foto di sfondo solo
 
 test("sicurezza: file di configurazione 0600 e cartella 0700 (sites.json, settings.json)", async () => {
   await http("PUT", "/api/settings", { token: pcToken(), json: { sensitivity: 6 } });
-  for (const f of ["sites.json", "settings.json", "devices.json", "local.token"]) assert.equal((await stat(join(dir, f))).mode & 0o777, 0o600, f);
-  assert.equal((await stat(dir)).mode & 0o777, 0o700);
+  for (const f of ["sites.json", "settings.json", "devices.json", "local.token"]) await assertMode(join(dir, f), 0o600, f);
+  await assertMode(dir, 0o700);
 });
 
 test("sicurezza: il token non compare in nessuna risposta di errore né nelle intestazioni", async () => {

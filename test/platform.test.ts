@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { linuxAudio, linuxVolume } from "../src/platform/linux.js";
 import { usePlatform, platform } from "../src/platform/index.js";
 import type { Run } from "../src/platform/types.js";
+import { onlyOn } from "./helpers.js";
 
 const recorder = (answers: Record<string, string>) => {
   const calls: string[] = [];
@@ -46,7 +47,7 @@ import { parseVolume, chromePath as winChrome, win32Volume } from "../src/platfo
 import { ScriptPointer } from "../src/platform/script-pointer.js";
 import { EventEmitter } from "node:events";
 
-test("macOS: lettura del volume, passi e Chrome", async () => {
+test("macOS: lettura del volume, passi e Chrome", { skip: onlyOn(["linux", "darwin"], "percorsi POSIX") }, async () => {
   assert.deepEqual(parseVolumeSettings("output volume:50, input volume:75, alert volume:100, output muted:false"), { percent: 50, muted: false });
   assert.deepEqual(parseVolumeSettings("output volume:0, input volume:75, alert volume:100, output muted:true"), { percent: 0, muted: true });
   assert.throws(() => parseVolumeSettings("boh"));

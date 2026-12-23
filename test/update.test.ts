@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 
@@ -14,13 +14,17 @@ process.env.SALOTTO_NO_CHROME = "1";
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const { GIT, NODE, NPM, STAGE, SYSTEMCTL, Updater, cleanEnv, explain, runner, serviceUnit } = await import("../src/update.js");
+const { linuxService } = await import("../src/platform/linux.js");
+const { darwinService } = await import("../src/platform/darwin.js");
+const { win32Service, RESTART_EXIT } = await import("../src/platform/win32.js");
+type ServiceControl = import("../src/platform/types.js").ServiceControl;
 type Runner = import("../src/update.js").Runner;
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 let seq = 0;
 
-interface Fake { dirty?: boolean; lock?: boolean; count?: number; ahead?: number; fail?: "fetch" | "pull" | "npm" | "restart" | "sigterm" | "bus"; unit?: string | null; detached?: boolean; node?: string }
+interface Fake { service?: ServiceControl; exit?: (code: number) => void; dirty?: boolean; lock?: boolean; count?: number; ahead?: number; fail?: "fetch" | "pull" | "npm" | "restart" | "sigterm" | "bus"; unit?: string | null; detached?: boolean; node?: string }
 function fake(o: Fake = {}) {
   const root = join(tmp, `finto-${seq++}`);
   mkdirSync(join(root, "node_modules"), { recursive: true });
@@ -34,6 +38,11 @@ function fake(o: Fake = {}) {
   const run: Runner = async (bin, args, { cwd }) => {
     const c = `${bin} ${args.join(" ")}`;
     calls.push(c);
+    if (bin === "schtasks.exe") return "";
+    if (bin === "/bin/launchctl") {
+      if (args[0] === "kickstart") markerAtRestart = readFileSync(marker, "utf8");
+      return "";
+    }
     if (bin === SYSTEMCTL) {
       if (args.includes("show") && o.fail === "bus") throw boom("Failed to connect to bus");
       if (args.includes("restart")) {
@@ -66,7 +75,7 @@ function fake(o: Fake = {}) {
     }
     throw new Error(`comando git non previsto: ${c}`);
   };
-  const up = new Updater({ root, marker, run, unit: () => (o.unit === undefined ? "salotto.service" : o.unit), restartDelayMs: 0, restartTimeoutMs: o.fail === "sigterm" ? 60 : 5 });
+  const up = new Updater({ root, marker, run, service: o.service ?? linuxService, exit: o.exit, unit: () => (o.unit === undefined ? "salotto.service" : o.unit), restartDelayMs: 0, restartTimeoutMs: o.fail === "sigterm" ? 60 : 5 });
   // Il timer del riavvio non tiene vivo il processo: nelle prove lo si fa qui.
   const settle = async () => { const k = setInterval(() => {}, 5); try { await up.done; } finally { clearInterval(k); } };
   return {
@@ -214,7 +223,7 @@ test("aggiorna: ambiente pulito, servizio riconosciuto, errori leggibili", () =>
 test("aggiorna: git vero su cloni temporanei (avanti veloce, conflitto con un file non tracciato, modifiche locali)", async () => {
   const base = join(tmp, "vero");
   mkdirSync(base);
-  const g = (cwd: string, ...a: string[]) => execFileSync(GIT, ["-c", "user.name=Prova", "-c", "user.email=prova@example.com", ...a], { cwd, encoding: "utf8", env: { ...cleanEnv(), GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
+  const g = (cwd: string, ...a: string[]) => execFileSync(GIT, ["-c", "user.name=Prova", "-c", "user.email=prova@example.com", ...a], { cwd, encoding: "utf8", env: { ...cleanEnv(), GIT_CONFIG_GLOBAL: devNull } }).trim();
   const src = join(base, "autore");
   const origin = join(base, "origin.git");
   const pc = join(base, "pc");
@@ -319,4 +328,36 @@ test("rotte: solo Questo PC (mai un telefono), conferma obbligatoria, esito sull
   } finally {
     await r.close();
   }
+});
+
+test("aggiorna su macOS (simulato): controllo e riavvio del LaunchAgent con launchctl", async () => {
+  const f = fake({ service: darwinService({ SALOTTO_SERVICE: "it.salotto.server" }, () => 501), unit: "it.salotto.server" });
+  await f.check();
+  await f.apply();
+  assert.ok(f.calls.includes("/bin/launchctl print gui/501/it.salotto.server"), "il servizio deve esistere");
+  assert.ok(f.calls.includes("/bin/launchctl kickstart -k gui/501/it.salotto.server"));
+  assert.deepEqual(JSON.parse(f.markerAtRestart()), { target: B, count: 2 });
+  assert.ok(!f.calls.some((c) => c.startsWith(SYSTEMCTL)));
+});
+
+test("aggiorna su Windows (simulato): niente systemctl, si esce con il codice che il supervisore riconosce", async () => {
+  const codes: number[] = [];
+  let markerAtExit = "";
+  const f = fake({ service: win32Service({ SALOTTO_SERVICE: "Salotto" }), unit: "Salotto", exit: (c) => { codes.push(c); markerAtExit = readFileSync(f.marker, "utf8"); } });
+  await f.check();
+  await f.apply();
+  assert.deepEqual(codes, [RESTART_EXIT]);
+  assert.deepEqual(JSON.parse(markerAtExit), { target: B, count: 2 }, "l'esito è scritto prima dell'uscita");
+  assert.ok(f.calls.some((c) => c.startsWith("schtasks.exe /Query /TN Salotto")), "l'attività deve esistere");
+  assert.ok(!f.calls.some((c) => c.startsWith(SYSTEMCTL)));
+});
+
+test("servizio: chi è avviato a mano non si aggiorna; i nomi si riconoscono per sistema", () => {
+  assert.equal(darwinService({}).current(), null);
+  assert.equal(darwinService({ XPC_SERVICE_NAME: "it.salotto.server" }).current(), "it.salotto.server");
+  assert.equal(darwinService({ XPC_SERVICE_NAME: "com.apple.Terminal" }).current(), null);
+  assert.equal(darwinService({ SALOTTO_SERVICE: "it.salotto.server; rm -rf" }).current(), null, "solo nomi validi");
+  assert.equal(win32Service({}).current(), null);
+  assert.equal(win32Service({ SALOTTO_SERVICE: "Salotto" }).current(), "Salotto");
+  assert.deepEqual(linuxService.restart("salotto.service"), { bin: SYSTEMCTL, args: ["--user", "restart", "--no-block", "salotto.service"] });
 });

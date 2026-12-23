@@ -20,6 +20,12 @@ su GitHub Actions; **scritto, non provato** = codice o script presente, mai eseg
 - Branch `porting` creato da `origin/v1-2`.
 - Fase A: `.github/workflows/ci.yml` (vedi sotto).
 - Prova dei segreti: ammesso il dominio riservato `.test` (RFC 2606), usato da `test/iphone-real.test.ts`; prima la prova falliva già su `v1-2`.
+- Fase B, dietro `src/platform/` (Linux: stesso codice di prima, solo spostato):
+  - **Processi**: riga di comando e stato con `/proc` (Linux), `ps` (macOS), `Get-CimInstance` (Windows). Su Windows il profilo non ha un `SingletonLock` con il pid: si cercano i processi principali di Chrome con esattamente il nostro `--user-data-dir`; se Chrome è aperto ma non si lascia verificare, Salotto non ne apre un secondo e la TV mostra «Chiudi Chrome di Salotto e riavvia» (il controllo riprova con pause crescenti, senza aprire finestre). Un Chrome trovato così non viene mai chiuso da Salotto.
+  - **Indirizzo del QR**: prima l'interfaccia con la rotta predefinita (`/proc/net/route`, `route -n get default`, `Get-NetRoute`), mai una virtuale. Elenchi per sistema: Linux invariato; macOS `utun`, `awdl`, `llw`, `bridge`, `ap`, `anpi`, `gif`, `stf`, `ipsec`, `ppp`, VM; Windows `vEthernet`/WSL/Hyper-V, VMware, VirtualBox, Docker, Tailscale, ZeroTier, WireGuard, OpenVPN, Bluetooth, tunnel. Fuori da Linux la rotta si rilegge in sottofondo ogni 30 s (la TV la chiede a ogni stato).
+  - **Aggiornamento dall'app**: percorsi di git, Node e npm per sistema; riavvio con `systemctl --user` (Linux, invariato), `launchctl kickstart -k` (macOS), uscita con codice 75 che il supervisore dell'attività riconosce (Windows). Node sotto fnm, nvm, volta o in una cartella temporanea: avviso e Node di sistema (Linux resta su `/usr/bin/node` come prima).
+  - **Argomenti di Chrome** propri di Linux (`--password-store=basic`, `--ozone-platform-hint=auto`) spostati nel livello di sistema.
+  - Prove: `test/porting.test.ts` (sistemi simulati), `test/update.test.ts` (launchd e supervisore Windows simulati). Le prove con permessi POSIX li saltano solo su Windows; quelle solo Linux (ponte uinput, migrazione dal Chrome delle versioni precedenti) si saltano altrove con il motivo.
 
 ## Verificato
 

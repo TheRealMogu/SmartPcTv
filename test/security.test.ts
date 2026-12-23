@@ -1,6 +1,6 @@
 // Prove di sicurezza che non hanno bisogno del server: indirizzi, SSRF, file, overlay.
 import { test } from "node:test";
-import { copies, onlyCopy } from "./helpers.js";
+import { copies, onlyCopy, assertMode } from "./helpers.js";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -203,7 +203,7 @@ test("sites.json: voci con indirizzi non validi scartate in lettura, copia di si
     assert.ok(!logs.join("\n").includes("Cattivo"), "i nomi dei siti non finiscono nel log");
     assert.ok((await onlyCopy(file)).length > 0);
     await s.add({ name: "Nuovo", url: "https://nuovo.example.it" });
-    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await assertMode(file, 0o600);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -233,7 +233,7 @@ test("settings.json: valori sbagliati tornano ai predefiniti; permessi 0600", as
     assert.ok(v.background.blur <= 40 && v.background.dim >= 0);
     assert.ok(!("quickKeys" in v), "impostazione di una versione precedente: ignorata");
     await s.update({ sensitivity: 7 });
-    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await assertMode(file, 0o600);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -284,9 +284,9 @@ test("fsutil: scrittura atomica 0600, cartelle 0700 anche se esistevano più lar
     const { chmod, readdir } = await import("node:fs/promises");
     await chmod(sub, 0o755);
     await ensurePrivateDir(sub);
-    assert.equal((await stat(sub)).mode & 0o777, 0o700);
+    await assertMode(sub, 0o700);
     await atomicWrite(join(sub, "x.json"), "{}");
-    assert.equal((await stat(join(sub, "x.json"))).mode & 0o777, 0o600);
+    await assertMode(join(sub, "x.json"), 0o600);
     await atomicWrite(join(sub, "x.json"), "{\"a\":1}");
     assert.equal(await readFile(join(sub, "x.json"), "utf8"), "{\"a\":1}");
     assert.deepEqual((await readdir(sub)).filter((f) => f.endsWith(".tmp")), []);
@@ -303,8 +303,8 @@ test("icone: nome file deciso dal server, 0600, contenuto riconosciuto dai byte 
     const get = async (url: string) => ({ status: 200, finalUrl: url, contentType: "image/png", body: url.includes("evil") ? svg : url.endsWith("/") ? Buffer.from(`<link rel="icon" href="../../../evil.svg"><link rel="icon" href="/img/../../x.png">`) : png });
     const name = await fetchIcon("https://sito.example.it/", "id-1234", get, join(dir, "icons"));
     assert.equal(name, "id-1234.png");
-    assert.equal((await stat(join(dir, "icons", name!))).mode & 0o777, 0o600);
-    assert.equal((await stat(join(dir, "icons"))).mode & 0o777, 0o700);
+    await assertMode(join(dir, "icons", name!), 0o600);
+    await assertMode(join(dir, "icons"), 0o700);
     const onlySvg = await fetchIcon("https://sito.example.it/", "id-5678", async (url) => ({ status: 200, finalUrl: url, contentType: "image/png", body: svg }), join(dir, "icons2"));
     assert.equal(onlySvg, null, "un file che non è un'immagine vera non si salva");
   } finally {
@@ -366,7 +366,7 @@ test("fsutil: tante scritture insieme sullo stesso file non si pestano i piedi (
     assert.deepEqual(JSON.parse(await readFile(f, "utf8")), { i: 59 });
     const { readdir } = await import("node:fs/promises");
     assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith(".tmp")), []);
-    assert.equal((await stat(f)).mode & 0o777, 0o600);
+    await assertMode(f, 0o600);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

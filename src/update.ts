@@ -7,45 +7,40 @@
  * che può fallire. Solo execFile con elenco di argomenti; nessun valore arriva dal client (il commit si confronta e basta).
  */
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { CONFIG_DIR } from "./config.js";
 import { atomicWrite } from "./fsutil.js";
+import { platform } from "./platform/index.js";
+import type { ServiceControl } from "./platform/types.js";
+export { SYSTEMCTL, serviceUnit } from "./platform/linux.js";
 
 const execFileAsync = promisify(execFile);
 
-export const GIT = "/usr/bin/git";
+/** Percorsi stabili per sistema (su Linux sempre quelli in /usr/bin, mai quelli di fnm). */
+const TOOLS = platform().tools();
+for (const w of TOOLS.warnings) console.warn(`[aggiornamento] ${w}`);
+export const GIT = TOOLS.git;
 /** Node e npm di sistema, mai quelli di fnm. */
-export const NODE = "/usr/bin/node";
-export const NPM = "/usr/bin/npm";
-export const SYSTEMCTL = "/usr/bin/systemctl";
+export const NODE = TOOLS.node;
+export const NPM = TOOLS.npm;
 /** Cartella di lavoro dentro il repository (ignorata da git): stesso disco, quindi lo scambio è un rename. */
 export const STAGE = ".aggiornamento";
 
 export type Runner = (bin: string, args: string[], opts: { cwd: string; timeout: number }) => Promise<string>;
 
 /** Passa solo ciò che serve: niente PATH di fnm, GIT_*, NODE_OPTIONS o npm_config_* ereditati. */
-const KEEP_ENV = ["HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"];
+const KEEP_ENV = [...TOOLS.keepEnv, "HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"];
 export function cleanEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = { PATH: "/usr/bin:/usr/local/bin:/bin", LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" };
+  const out: NodeJS.ProcessEnv = { PATH: TOOLS.path, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" };
   for (const k of KEEP_ENV) if (env[k] !== undefined) out[k] = env[k];
   return out;
 }
 
 export const runner: Runner = async (bin, args, { cwd, timeout }) => (await execFileAsync(bin, args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: cleanEnv() })).stdout;
 
-/** Il servizio utente in cui gira questo processo (`salotto.service`), o null se è stato avviato in altro modo. */
-export function serviceUnit(cgroup?: string): string | null {
-  try {
-    const text = cgroup ?? readFileSync("/proc/self/cgroup", "utf8");
-    return /\/(salotto[a-z0-9-]*\.service)\s*$/m.exec(text)?.[1] ?? null;
-  } catch {
-    return null;
-  }
-}
 
 const STEPS = [
   ["cartella", "Controllo della cartella"],
@@ -101,6 +96,10 @@ export interface UpdaterOptions {
   marker?: string;
   run?: Runner;
   unit?: () => string | null;
+  /** Il servizio del sistema (systemd utente, launchd, Utilità di pianificazione). */
+  service?: ServiceControl;
+  /** Uscita del processo, quando il riavvio lo fa il supervisore (Windows). */
+  exit?: (code: number) => void;
   /** Attesa prima del riavvio: la TV fa in tempo a mostrare l'ultimo passo. */
   restartDelayMs?: number;
   /** Se dopo questo tempo il processo è ancora vivo, il riavvio non è avvenuto. */
@@ -115,6 +114,8 @@ export class Updater {
   private readonly marker: string;
   private readonly exec: Runner;
   private readonly unit: () => string | null;
+  private readonly service: ServiceControl;
+  private readonly exit: (code: number) => void;
   private readonly restartDelayMs: number;
   private readonly restartTimeoutMs: number;
   /** Il lavoro in corso (per le prove). */
@@ -124,7 +125,9 @@ export class Updater {
     this.root = o.root ?? join(dirname(fileURLToPath(import.meta.url)), "..");
     this.marker = o.marker ?? join(CONFIG_DIR, "aggiornamento.json");
     this.exec = o.run ?? runner;
-    this.unit = o.unit ?? serviceUnit;
+    this.service = o.service ?? platform().service;
+    this.unit = o.unit ?? (() => this.service.current());
+    this.exit = o.exit ?? ((code) => process.exit(code));
     this.restartDelayMs = o.restartDelayMs ?? 2500;
     this.restartTimeoutMs = o.restartTimeoutMs ?? 120_000;
   }
@@ -210,7 +213,8 @@ export class Updater {
   private async preflight(): Promise<string> {
     const unit = this.unit();
     if (!unit) throw new Stop("Salotto non è stato avviato come servizio: aprilo dall'icona e riprova");
-    await this.exec(SYSTEMCTL, ["--user", "show", "--property=LoadState", unit], { cwd: this.root, timeout: 10_000 });
+    const check = this.service.checkCommand(unit);
+    if (check) await this.exec(check.bin, check.args, { cwd: this.root, timeout: 10_000 });
     if (await this.git("status", "--porcelain", "--untracked-files=no")) throw new Stop("Ci sono modifiche locali nella cartella di Salotto: l'aggiornamento non parte");
     return unit;
   }
@@ -304,7 +308,7 @@ export class Updater {
 
   private async prepareDeps(stage: string, target: string): Promise<void> {
     const v = /^v(\d+)\./.exec((await this.exec(NODE, ["--version"], { cwd: this.root, timeout: 10_000 })).trim());
-    if (!v || Number(v[1]) < 22) throw new Stop("Serve Node 22 o più recente in /usr/bin/node");
+    if (!v || Number(v[1]) < 22) throw new Stop(`Serve Node 22 o più recente in ${NODE}`);
     await mkdir(stage, { mode: 0o700 });
     const files = (await this.git("ls-tree", "--name-only", target, "--", "package.json", "package-lock.json", ".npmrc")).split("\n").filter(Boolean);
     for (const f of files) await writeFile(join(stage, f), `${await this.git("show", `${target}:${f}`)}\n`);
@@ -318,11 +322,17 @@ export class Updater {
       try {
         await atomicWrite(this.marker, JSON.stringify({ target: this.s.target, count: this.s.count }));
         await new Promise((r) => setTimeout(r, this.restartDelayMs));
-        // --no-block: il riavvio chiude anche questo processo, l'ordine deve essere già in coda.
-        await this.exec(SYSTEMCTL, ["--user", "restart", "--no-block", unit], { cwd: this.root, timeout: 10_000 }).catch((e: { killed?: boolean; signal?: string }) => {
-          // systemd ferma tutto il servizio, anche questo systemctl: terminato da SIGTERM (non dal nostro limite di tempo) = riavvio iniziato.
-          if (e.signal !== "SIGTERM" || e.killed) throw e;
-        });
+        const how = this.service.restart(unit);
+        if ("exitCode" in how) {
+          // Windows: il supervisore riconosce il codice e fa ripartire Salotto.
+          this.exit(how.exitCode);
+        } else {
+          // systemd (o launchd) ferma tutto il servizio, anche il comando lanciato qui: terminato da SIGTERM
+          // (non dal nostro limite di tempo) = riavvio iniziato.
+          await this.exec(how.bin, how.args, { cwd: this.root, timeout: 10_000 }).catch((e: { killed?: boolean; signal?: string }) => {
+            if (e.signal !== "SIGTERM" || e.killed) throw e;
+          });
+        }
         // Da qui systemd ferma questo processo: chi arriva in fondo all'attesa non è stato riavviato.
         await new Promise((r) => setTimeout(r, this.restartTimeoutMs).unref());
         throw new Stop("il servizio non si è riavviato");

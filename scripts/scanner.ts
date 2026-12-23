@@ -21,6 +21,29 @@ export const ALLOW: Record<string, string[]> = {
   "test/security.test.ts": ["100.64.0.1", "169.254.169.254", "10.0.0.1", "10.0.0.5", "10.0.0.7", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "fc00::1", "fd12:3456::1", "fe80::1", "febf::1"],
 };
 
+// Storia (scripts/scansione-storia.ts): riscontri già controllati, in commit che non si riscrivono.
+/** Un commit già controllato: i valori trovati lì, in quel file, sono innocui. Si esclude solo quella combinazione. */
+export interface KnownCommit {
+  /** Hash completo (si confronta per prefisso con quello abbreviato del log). */
+  commit: string;
+  file: string;
+  values: string[];
+  why: string;
+}
+
+/**
+ * Riscontri noti e innocui. La storia non si riscrive: questi restano e si dichiarano qui, uno per uno.
+ * Lo stesso valore in un altro commit o in un altro file è ancora un riscontro.
+ */
+export const KNOWN: KnownCommit[] = [
+  {
+    commit: "70848fdc3f20c39c6611dafa66d3a192f1d700aa",
+    file: "test/porting.test.ts",
+    values: ["10.8.0.2", "192.168.2.1", "192.168.50.10", "192.168.1.20", "169.254.1.1", "169.254.1.2", "172.20.0.1", "192.168.80.1", "192.168.56.1", "192.168.1.30", "10.0.0.40", "100.64.0.5", "172.17.0.1", "192.168.122.1", "192.168.1.40", "192.168.1.41", "192.168.9.9"],
+    why: "Porting, fase B: interfacce inventate per la scelta dell'indirizzo del QR (VPN, Docker, VM, CGNAT). Non sono indirizzi di nessuna rete vera; nel commit successivo (fe297fd) sostituiti con indirizzi dichiarati in scanner.ts.",
+  },
+];
+
 export const isLocalV6 = (a: string): boolean => {
   if (!isIPv6(a)) return false;
   const first = parseInt(a.split(":")[0] || "0", 16);

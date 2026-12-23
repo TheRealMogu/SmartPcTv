@@ -97,3 +97,25 @@ test("storia: questo file di prova non è escluso per intero, solo i suoi vettor
   const hits = await scanFiles({ "test/history-scan.test.ts": `const a = "192.168.7.20"; const b = "${other}";\n` });
   assert.deepEqual(hits.map((h) => h.replace(/^\S+ /, "")), [`test/history-scan.test.ts: IP ${other}`]);
 });
+
+test("storia: un riscontro elencato tra i noti (commit, file e valore esatti) non conta; lo stesso valore altrove sì", async () => {
+  const r = await repo();
+  try {
+    await mkdir(join(r.dir, "test"));
+    await writeFile(join(r.dir, "test/a.test.ts"), 'const finto = "192.168.7.20";\n');
+    git(r.dir, "add", "."); git(r.dir, "commit", "-qm", "uno");
+    const first = git(r.dir, "rev-parse", "HEAD").trim();
+    const known = [{ commit: first, file: "test/a.test.ts", values: ["192.168.7.20"], why: "inventato" }];
+    const ok = scanHistory(r.dir, known);
+    assert.equal(ok.status, "ok");
+    assert.equal(ok.known.length, 1);
+    assert.match(ok.message, /1 noti e innocui/);
+    // Stesso valore in un altro commit, e un altro valore nello stesso commit: riscontri.
+    await writeFile(join(r.dir, "test/a.test.ts"), 'const finto = "192.168.7.20"; const altro = "192.168.7.21";\n');
+    git(r.dir, "commit", "-qam", "due");
+    const res = scanHistory(r.dir, known);
+    assert.equal(res.status, "hits");
+    assert.ok(res.hits.some((h) => h.includes("192.168.7.21")));
+    assert.ok(res.hits.some((h) => !h.startsWith(first.slice(0, 7)) && h.includes("192.168.7.20")), res.hits.join("\n"));
+  } finally { await r.done(); }
+});

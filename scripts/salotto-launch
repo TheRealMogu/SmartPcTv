@@ -2,7 +2,7 @@
 # Avvia Salotto, o se c'è già lo porta in primo piano (istanza unica).
 # Lo usano l'icona nel menu, l'avvio automatico e il terminale.
 set -euo pipefail
-DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/.." && pwd)
 PORT=${SALOTTO_PORT:-3000}
 
 # Già in esecuzione: il server riporta Chrome in primo piano sulla home.
@@ -10,8 +10,13 @@ if SALOTTO_TIMEOUT=3 "$DIR/scripts/salotto-api" POST /api/focus >/dev/null 2>&1;
   exit 0
 fi
 
+# macOS: LaunchAgent scritto da install.sh (non provato su un Mac vero).
+if [ "$(uname -s)" = Darwin ] && [ -f "$HOME/Library/LaunchAgents/it.salotto.server.plist" ]; then
+  exec launchctl kickstart "gui/$(id -u)/it.salotto.server"
+fi
+
 # Servizio utente installato da install.sh: parte con l'ambiente grafico della sessione.
-if systemctl --user cat salotto.service >/dev/null 2>&1; then
+if command -v systemctl >/dev/null 2>&1 && systemctl --user cat salotto.service >/dev/null 2>&1; then
   systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null || true
   exec systemctl --user start salotto.service
 fi

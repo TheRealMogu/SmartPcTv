@@ -4,7 +4,8 @@
 # Il token passa a curl da stdin, non dalla riga di comando: non compare in `ps`.
 set -euo pipefail
 PORT=${SALOTTO_PORT:-3000}
-DIR=${SALOTTO_DIR:-$HOME/.config/salotto}
+if [ "$(uname -s)" = Darwin ]; then DEFAULT_DIR="$HOME/Library/Application Support/Salotto"; else DEFAULT_DIR="$HOME/.config/salotto"; fi
+DIR=${SALOTTO_DIR:-$DEFAULT_DIR}
 TOKEN_FILE="$DIR/local.token"
 METHOD=${1:?metodo mancante}
 URL_PATH=${2:?percorso mancante}

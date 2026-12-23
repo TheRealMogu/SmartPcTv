@@ -41,3 +41,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm test
+      # Installatore in prova: mostra cosa farebbe, non cambia nulla e non chiede privilegi.
+      - if: runner.os != 'Windows'
+        run: ./install.sh --dry-run
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -DryRun

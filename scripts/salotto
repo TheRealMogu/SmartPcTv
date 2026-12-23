@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Comando `salotto` (install.sh lo collega in ~/.local/bin se la cartella esiste).
+#   salotto            avvia Salotto o lo porta in primo piano
+#   salotto doctor     controlla cosa manca e stampa come sistemarlo
+set -euo pipefail
+DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/.." && pwd)
+case "${1:-avvia}" in
+  avvia) exec "$DIR/scripts/salotto-launch" ;;
+  doctor) cd "$DIR" && exec npm run -s doctor ;;
+  *) echo "uso: salotto [avvia|doctor]" >&2; exit 2 ;;
+esac

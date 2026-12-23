@@ -47,8 +47,10 @@ export function scan(file: string, t: string): string[] {
 /** Le nove tile iniziali (src/sites.ts): servizi pubblici comuni. */
 export const TILE_DOMAINS = ["www.disneyplus.com", "www.netflix.com", "www.primevideo.com", "www.youtube.com", "www.raiplay.it", "www.mediasetinfinity.it", "www.paramountplus.com", "www.crunchyroll.com", "www.twitch.tv"];
 /** Infrastruttura pubblica citata da codice, pagine e documenti (registri, font, spazi dei nomi, badge, ricerca). */
-const INFRA_DOMAINS = ["registry.npmjs.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com", "opencollective.com", "www.w3.org", "img.shields.io", "data.iana.org", "html.duckduckgo.com", "localhost", "127.0.0.1"];
-/** www.apple.com è ammesso solo come DTD nella riga DOCTYPE di un plist (install-macos.sh), mai altrove. */
+const INFRA_DOMAINS = ["registry.npmjs.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com", "opencollective.com", "www.w3.org", "img.shields.io", "data.iana.org", "html.duckduckgo.com", "localhost", "127.0.0.1",
+  // Fonti ufficiali citate dagli installatori: il pacchetto .deb di Chrome (blocco sudo stampato) e Homebrew.
+  "dl.google.com", "brew.sh"];
+/** www.apple.com è ammesso solo come DTD nella riga DOCTYPE di un plist (install.sh, install-macos.sh), mai altrove. */
 const PLIST_DOCTYPE = /^\s*<!DOCTYPE plist PUBLIC "-\/\/Apple\/\/DTD PLIST 1\.0\/\/EN" "https?:\/\/www\.apple\.com\/DTDs\/PropertyList-1\.0\.dtd">\s*$/;
 /** Nomi inventati dalle prove (nessuno è un dominio dell'utente). Aggiungerne uno è una scelta esplicita. */
 const FAKE_DOMAINS = ["miosito.tv", "miosito.xyz", "miosito.cc", "miosito.net", "miosito.to", "miosito.pw", "miosito.com", "www.miosito.co.uk", "tv.miosito.net", "a.it", "s.it", "x.it", "d.com", "d.net", "clone.biz", "clone.com", "altro.com", "altronome.org", "sito.it", "nuovo.it", "vecchio.tv", "sito-di-prova.it", "example.com", "example.it", "esempio.it"];

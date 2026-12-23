@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 
@@ -15,6 +15,10 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const { GIT, NODE, NPM, STAGE, SYSTEMCTL, Updater, cleanEnv, explain, runner, serviceUnit } = await import("../src/update.js");
 const { linuxService } = await import("../src/platform/linux.js");
+const { platform } = await import("../src/platform/index.js");
+// Configurazione globale di git vuota (al posto di /dev/null, che git su Windows non accetta come NUL).
+const emptyConfig = join(tmp, "gitconfig-vuoto");
+writeFileSync(emptyConfig, "");
 const { darwinService } = await import("../src/platform/darwin.js");
 const { win32Service, RESTART_EXIT } = await import("../src/platform/win32.js");
 type ServiceControl = import("../src/platform/types.js").ServiceControl;
@@ -213,7 +217,8 @@ test("aggiorna: dopo il riavvio l'esito si legge una volta sola", async () => {
 
 test("aggiorna: ambiente pulito, servizio riconosciuto, errori leggibili", () => {
   const e = cleanEnv({ PATH: "/home/x/fnm/bin", GIT_DIR: "/altro", NODE_OPTIONS: "--require x", npm_config_registry: "x", HOME: "/home/x" });
-  assert.deepEqual(e, { PATH: "/usr/bin:/usr/local/bin:/bin", LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", HOME: "/home/x" });
+  assert.deepEqual(e, { PATH: platform().tools().path, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", HOME: "/home/x" });
+  if (process.platform === "linux") assert.equal(e.PATH, "/usr/bin:/usr/local/bin:/bin", "Linux: invariato");
   assert.equal(serviceUnit("0::/user.slice/app.slice/salotto.service\n"), "salotto.service");
   assert.equal(serviceUnit("0::/user.slice/app.slice/app-gnome-terminal.scope\n"), null);
   assert.equal(explain({ killed: true, stderr: "x" }), "tempo scaduto");
@@ -223,7 +228,7 @@ test("aggiorna: ambiente pulito, servizio riconosciuto, errori leggibili", () =>
 test("aggiorna: git vero su cloni temporanei (avanti veloce, conflitto con un file non tracciato, modifiche locali)", async () => {
   const base = join(tmp, "vero");
   mkdirSync(base);
-  const g = (cwd: string, ...a: string[]) => execFileSync(GIT, ["-c", "user.name=Prova", "-c", "user.email=prova@example.com", ...a], { cwd, encoding: "utf8", env: { ...cleanEnv(), GIT_CONFIG_GLOBAL: devNull } }).trim();
+  const g = (cwd: string, ...a: string[]) => execFileSync(GIT, ["-c", "user.name=Prova", "-c", "user.email=prova@example.com", ...a], { cwd, encoding: "utf8", env: { ...cleanEnv(), GIT_CONFIG_GLOBAL: emptyConfig } }).trim();
   const src = join(base, "autore");
   const origin = join(base, "origin.git");
   const pc = join(base, "pc");

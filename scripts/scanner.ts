@@ -50,8 +50,8 @@ const INFRA_DOMAINS = ["registry.npmjs.org", "github.com", "fonts.googleapis.com
 const PLIST_DOCTYPE = /^\s*<!DOCTYPE plist PUBLIC "-\/\/Apple\/\/DTD PLIST 1\.0\/\/EN" "https?:\/\/www\.apple\.com\/DTDs\/PropertyList-1\.0\.dtd">\s*$/;
 /** Nomi inventati dalle prove (nessuno è un dominio dell'utente). Aggiungerne uno è una scelta esplicita. */
 const FAKE_DOMAINS = ["miosito.tv", "miosito.xyz", "miosito.cc", "miosito.net", "miosito.to", "miosito.pw", "miosito.com", "www.miosito.co.uk", "tv.miosito.net", "a.it", "s.it", "x.it", "d.com", "d.net", "clone.biz", "clone.com", "altro.com", "altronome.org", "sito.it", "nuovo.it", "vecchio.tv", "sito-di-prova.it", "example.com", "example.it", "esempio.it"];
-/** Domini riservati agli esempi (RFC 2606): `.example` e le forme `*.example.it`, `*.esempio`. */
-const isPlaceholder = (h: string) => /(^|\.)example(\.[a-z]{2,3})?$/.test(h) || /(^|\.)esempio$/.test(h);
+/** Domini riservati agli esempi e alle prove (RFC 2606): `.example`, `.test`, e le forme `*.example.it`, `*.esempio`. */
+const isPlaceholder = (h: string) => /(^|\.)example(\.[a-z]{2,3})?$/.test(h) || /(^|\.)(esempio|test)$/.test(h);
 const KNOWN_DOMAINS = new Set([...TILE_DOMAINS, ...INFRA_DOMAINS, ...FAKE_DOMAINS]);
 
 /**

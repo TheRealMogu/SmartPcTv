@@ -1,0 +1,43 @@
+# Prove su Linux, macOS e Windows. Solo lettura: nessun segreto, nessun pull_request_target,
+# azioni bloccate a un commit preciso (SHA) per non eseguire codice cambiato a nostra insaputa.
+name: CI
+
+on:
+  push:
+    branches: [porting, v1-2, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    name: prove (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # La prova a schermo intero resta spenta (si accende solo con SALOTTO_SCHERMO=1).
+      SALOTTO_SCHERMO: ""
+      CI: "1"
+    steps:
+      # actions/checkout v4.3.1
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      # actions/setup-node v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm test

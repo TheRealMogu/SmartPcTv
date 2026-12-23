@@ -96,6 +96,8 @@ open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibil
 
 Lì: «+», poi Cmd+Maiusc+G, incolla il percorso di Node che l'installatore ha stampato (di solito `/opt/homebrew/bin/node`), «Apri», e attiva l'interruttore. Se aggiorni Node con Homebrew il permesso può andare perso: `npm run doctor` lo segnala, e si ripete il passo.
 
+**Scelta attuale: nessuna app «Salotto» con un permesso suo, il permesso resta a Node.** Se il permesso sparisce dopo un aggiornamento di Node, **segnalalo**: la scelta si rivede dopo la prova sul MacBook (l'alternativa è una piccola app ponte del mouse, con il permesso legato all'app).
+
 **Blocco con sudo (stampato)**: solo se il firewall di macOS è attivo. Il firewall di macOS è per applicazione, non per porta: si consente Node (`socketfilterfw --add` e `--unblockapp`).
 
 **Disinstallare**: `./install.sh --uninstall`. Il permesso Accessibilità si toglie a mano dalla stessa schermata.

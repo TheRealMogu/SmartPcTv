@@ -93,7 +93,7 @@ export async function darwinChecks(d: SystemDeps): Promise<Check[]> {
 
   // Accessibilità: vale per il processo che la chiede. Da terminale si legge quella del terminale, non quella del servizio.
   const trusted = await out(d.run, "/usr/bin/osascript", ["-l", "JavaScript", "-e", 'ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()']);
-  checks.push(trusted === "true" ? ok("Permessi", "Accessibilità concessa (a chi lancia questo controllo)") : warn("Permessi", `Accessibilità non concessa (a chi lancia questo controllo): senza, il trackpad non muove il cursore. Va data a ${d.node} (e al Terminale se avvii da lì); macOS non permette di farlo da script`, [`open "${ACCESSIBILITY_URL}"`, `poi «+», Cmd+Maiusc+G, ${d.node}, Apri, e attiva l'interruttore`]));
+  checks.push(trusted === "true" ? ok("Permessi", "Accessibilità concessa (a chi lancia questo controllo)") : warn("Permessi", `Accessibilità non concessa (a chi lancia questo controllo): senza, il trackpad non muove il cursore. Va data a ${d.node} (e al Terminale se avvii da lì); macOS non permette di farlo da script. Se c'era ed è sparito dopo un aggiornamento di Node, segnalalo (vedi docs/INSTALLAZIONE.md)`, [`open "${ACCESSIBILITY_URL}"`, `poi «+», Cmd+Maiusc+G, ${d.node}, Apri, e attiva l'interruttore`]));
 
   const vol = await out(d.run, "/usr/bin/osascript", ["-e", "get volume settings"]);
   checks.push(vol ? ok("Audio", "volume leggibile con osascript") : fail("Audio", "osascript non legge il volume"));

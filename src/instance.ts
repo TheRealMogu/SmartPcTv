@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { readFileSync, unlinkSync } from "node:fs";
-import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 /**
@@ -113,9 +113,8 @@ async function holderIsRunning(info: LockInfo, me: number, insp: Inspector): Pro
 /** Operazioni sul filesystem che servono al lock. Sostituibili nelle prove (per simulare un filesystem senza link()). */
 export interface LockFs {
   link: (existing: string, created: string) => Promise<void>;
-  rename?: (from: string, to: string) => Promise<void>;
 }
-const realFs: LockFs = { link, rename };
+const realFs: LockFs = { link };
 
 /** link() non supportato da questo filesystem (condivisioni di rete, FAT, alcuni contenitori). */
 const NO_LINK = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS", "EMLINK"]);
@@ -164,7 +163,8 @@ async function readSettled(file: string): Promise<{ text: string | null; busy: b
 
 /**
  * File di servizio rimasti da un avvio morto a metà (nomi inconfondibili, più vecchi di un minuto).
- * I `.conservato` (lock altrui che non si è riusciti a rimettere a posto) non si toccano mai.
+ * I `.vecchio` e i `.conservato` vengono dalle versioni precedenti (spostamento con rename): i primi si puliscono,
+ * i secondi (lock altrui non rimessi a posto) non si toccano mai.
  */
 async function sweepOrphans(file: string): Promise<void> {
   const base = basename(file);
@@ -174,6 +174,40 @@ async function sweepOrphans(file: string): Promise<void> {
     const full = join(dirname(file), name);
     const age = Date.now() - (await stat(full).then((s) => s.mtimeMs).catch(() => Date.now()));
     if (age > 60_000) await unlink(full).catch(() => {});
+  }
+}
+
+/** La presa per togliere un lock vecchio: se chi la teneva è morto, dopo questo tempo si considera abbandonata. */
+const TAKEOVER_STALE_MS = 10_000;
+
+/**
+ * Toglie il lock vecchio `text` se è ancora quello. Una sola "presa" alla volta (`<lock>.presa`, creata in modo
+ * atomico come il lock): chi la tiene rilegge il file e lo toglie solo se è identico a quello giudicato vecchio
+ * (il codice casuale lo rende unico). Senza presa non si toglie nulla, si riprova.
+ * Prima il lock si spostava con rename() senza presa: un avvio lento poteva spostare via il lock appena creato
+ * da un altro, e nell'istante in cui mancava un terzo ne creava uno suo (due istanze).
+ */
+async function removeIfUnchanged(fs: LockFs, file: string, tmp: string, text: string, body: string): Promise<void> {
+  const takeover = `${file}.presa`;
+  await writeFile(tmp, body, { flag: "wx" });
+  let got: "ok" | "exists";
+  try {
+    got = await createExclusive(fs, tmp, takeover, body);
+  } finally {
+    await unlink(tmp).catch(() => {});
+  }
+  if (got === "exists") {
+    const age = Date.now() - (await stat(takeover).then((s) => s.mtimeMs).catch(() => Date.now()));
+    if (age > TAKEOVER_STALE_MS) await unlink(takeover).catch(() => {}); // abbandonata da un avvio morto
+    else await new Promise((r) => setTimeout(r, 25));
+    return;
+  }
+  try {
+    const now = await readFile(file, "utf8").catch(() => null);
+    if (now === text) await unlink(file).catch(() => {});
+  } finally {
+    const still = await readFile(takeover, "utf8").catch(() => null);
+    if (still === body) await unlink(takeover).catch(() => {});
   }
 }
 
@@ -206,7 +240,7 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
     releaseSync,
   };
   try {
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
       await writeFile(tmp, body, { flag: "wx" });
       let made: "ok" | "exists";
       try {
@@ -220,31 +254,9 @@ export async function acquireLock(file: string = LOCK_FILE, pid: number = proces
       if (busy) return { ok: false, pid: 0 }; // creato proprio adesso da un altro avvio, non ancora leggibile
       const info = parse(text);
       if (info && (await holderIsRunning(info, pid, insp))) return { ok: false, pid: info.pid };
-      // Vecchio o illeggibile. Si sposta con un nome nostro e si controlla che fosse proprio quello:
-      // se nel frattempo un altro avvio ne ha messo uno nuovo, lo si rimette e si cede il passo.
-      const grave = `${file}.${token}.vecchio`;
-      try {
-        await (fs.rename ?? rename)(file, grave);
-      } catch {
-        continue;
-      }
-      const moved = await readFile(grave, "utf8").catch(() => "");
-      if (moved === text) {
-        await unlink(grave).catch(() => {});
-        continue;
-      }
-      const stolen = parse(moved);
-      // Si rimette il lock che avevamo spostato per errore. Il file spostato si cancella SOLO se il ripristino
-      // è riuscito ("ok"). Se il nome è già occupato ("exists") o c'è un errore, è l'unica copia di un lock che
-      // non era nostro da togliere: si conserva con un nome che la pulizia degli orfani non tocca.
-      const restored = await createExclusive(fs, grave, file, moved).catch(() => "error" as const);
-      if (restored === "ok") await unlink(grave).catch(() => {});
-      else {
-        const kept = `${file}.${token}.conservato`;
-        const where = await rename(grave, kept).then(() => kept, () => grave);
-        console.error(`[istanza] ripristino del lock non riuscito (${restored}): lo conservo in ${where}`);
-      }
-      return { ok: false, pid: stolen?.pid ?? 0 };
+      // Vecchio o illeggibile: si toglie, ma solo sotto la "presa" (esclusiva) e solo se il file è ancora
+      // esattamente quello giudicato vecchio. Così un lock appena creato da un altro avvio non si tocca mai.
+      await removeIfUnchanged(fs, file, tmp, text, body);
     }
   } finally {
     await unlink(tmp).catch(() => {});

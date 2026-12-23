@@ -49,6 +49,11 @@ su GitHub Actions; **scritto, non provato** = codice o script presente, mai eseg
 | Cosa | Dove |
 |---|---|
 | `npm test` | Linux (contenitore senza schermo): verde tranne `dpad-real`, che dipende dall'ambiente (finestra headless alta 487 px) |
+| `npm test` in CI | Ubuntu: verde (la prova con Chrome reale a volte non trova DevToolsActivePort in tempo). Windows: verde tranne il lock di istanza unica (vedi Domande). macOS: in coda su GitHub per tutta la sessione, poi annullato senza mai trovare una macchina (nessun esito completo); una prima esecuzione parziale aveva mostrato le prove SSRF con 127.0.0.2 e i percorsi solo Linux, ora saltati con il motivo |
+| `install.sh` uguale a prima su Linux | Contenitore, HOME finta: unità systemd e file `.desktop` identici byte per byte alla versione precedente |
+| `install.sh --dry-run` | Linux (qui e in CI): nessun file scritto |
+| `install.ps1 -DryRun` | Windows PowerShell 5.1 in CI: Node trovato, rete locale rilevata, blocco da amministratore stampato, accenti corretti |
+| `npm run doctor` | Linux (contenitore): segnala ciò che manca con la riga per sistemarlo |
 
 ## Da provare (sulla macchina vera)
 

@@ -33,7 +33,7 @@ Una home in stile smart TV su un PC collegato a un monitor o a una TV, comandata
 | Telefono | Il tuo telefono, iPhone o Android, con un browser moderno |
 | Rete | PC e telefono sulla stessa rete locale |
 
-Windows e macOS: sperimentale, non provato (vedi [Altri sistemi](#altri-sistemi)).
+Windows e macOS: sperimentale. Le prove automatiche girano in CI anche su macOS e Windows, ma su un Mac o un PC Windows veri non è ancora provato (vedi [Altri sistemi](#altri-sistemi)).
 
 ## Installazione
 
@@ -67,7 +67,7 @@ cd SmartPcTv
 ./install.sh
 ```
 
-`install.sh` installa le dipendenze, mette **Salotto** nel menu delle applicazioni e crea il servizio utente con l'avvio al login. Opzioni: `./install.sh --no-autostart` (senza avvio automatico), `./install.sh --uninstall` (toglie tutto, i dati restano in `~/.config/salotto/`).
+`install.sh` installa le dipendenze, mette **Salotto** nel menu delle applicazioni e crea il servizio utente con l'avvio al login e il socket che, con Salotto fermo, lo fa partire quando apri l'app sul telefono (indirizzo del PC fissato all'installazione: conviene una prenotazione DHCP sul router, vedi [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md)). Opzioni: `./install.sh --no-autostart` (senza avvio automatico), `./install.sh --uninstall` (toglie tutto, i dati restano in `~/.config/salotto/`).
 
 Chrome usa un profilo dedicato (`~/.config/salotto/chrome-profile`): il tuo profilo Chrome di tutti i giorni non viene toccato. Eventuali estensioni (per esempio un adblocker) le installi lì, una volta.
 
@@ -144,8 +144,8 @@ Controlli completi e rischi residui: [docs/SICUREZZA.md](docs/SICUREZZA.md).
 | Sistema | Installazione | Stato |
 |---|---|---|
 | Linux (Debian, GNOME/Wayland) | `./install.sh` | Provato |
-| macOS | `./install.sh` | Sperimentale: scritto, non provato su un Mac |
-| Windows 10/11 | `install.ps1` | Sperimentale: scritto, non provato su un Windows |
+| macOS | `./install.sh` | Sperimentale: prove automatiche verdi in CI, non provato su un Mac |
+| Windows 10/11 | `install.ps1` | Sperimentale: prove automatiche verdi in CI, non provato su un Windows |
 
 Ogni installatore ha la modalità prova (`--dry-run` / `-DryRun`) e la disinstallazione; i comandi con privilegi si stampano, non si eseguono. Controllo finale: `npm run doctor`. Dettagli: [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md); stato e analisi: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md).
 

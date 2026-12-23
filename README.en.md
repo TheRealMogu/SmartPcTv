@@ -33,7 +33,7 @@ A smart-TV style home screen on a PC connected to a monitor or TV, controlled fr
 | Phone | Your phone, iPhone or Android, with a modern browser |
 | Network | PC and phone on the same local network |
 
-Windows and macOS: experimental, not tested (see [Other systems](#other-systems)).
+Windows and macOS: experimental. The automated tests run in CI on macOS and Windows too, but nothing has been tried on a real Mac or Windows PC yet (see [Other systems](#other-systems)).
 
 ## Installation
 
@@ -67,7 +67,7 @@ cd SmartPcTv
 ./install.sh
 ```
 
-`install.sh` installs the dependencies, adds **Salotto** to the applications menu and creates the user service with autostart at login. Options: `./install.sh --no-autostart` (no autostart), `./install.sh --uninstall` (removes everything, data stays in `~/.config/salotto/`).
+`install.sh` installs the dependencies, adds **Salotto** to the applications menu and creates the user service with autostart at login, plus the socket that starts Salotto when you open the app on the phone while it is stopped (the PC's address is fixed at install time: a DHCP reservation on the router helps, see [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md), Italian). Options: `./install.sh --no-autostart` (no autostart), `./install.sh --uninstall` (removes everything, data stays in `~/.config/salotto/`).
 
 Chrome uses a dedicated profile (`~/.config/salotto/chrome-profile`): your everyday Chrome profile is never touched. Install any extensions (an ad blocker, for example) there, once.
 
@@ -144,8 +144,8 @@ Full list of checks and residual risks: [docs/SICUREZZA.md](docs/SICUREZZA.md) (
 | System | Install | Status |
 |---|---|---|
 | Linux (Debian, GNOME/Wayland) | `./install.sh` | Tested |
-| macOS | `./install.sh` | Experimental: written, not tested on a Mac |
-| Windows 10/11 | `install.ps1` | Experimental: written, not tested on Windows |
+| macOS | `./install.sh` | Experimental: automated tests green in CI, not tested on a Mac |
+| Windows 10/11 | `install.ps1` | Experimental: automated tests green in CI, not tested on Windows |
 
 Every installer has a dry-run mode (`--dry-run` / `-DryRun`) and an uninstall option; commands that need privileges are printed, never run. Final check: `npm run doctor`. Details: [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md); status and analysis: [docs/MULTIPIATTAFORMA.md](docs/MULTIPIATTAFORMA.md) (Italian).
 

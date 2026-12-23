@@ -12,7 +12,8 @@ Installazione per sistema: [INSTALLAZIONE.md](INSTALLAZIONE.md). Avanzamento, ve
 | Riconoscimento del Chrome di Salotto senza `/proc` (`ps` su macOS, `Get-CimInstance` su Windows) | Scritto, provato solo con sistemi simulati |
 | Indirizzo del QR: rotta predefinita, interfacce virtuali escluse per sistema | Scritto, provato con interfacce simulate |
 | Aggiornamento dall'app: `systemctl --user` / `launchctl kickstart` / supervisore dell'attività pianificata | Linux invariato e provato; macOS e Windows simulati |
-| Installatori (`install.sh` Linux e macOS, `install.ps1`) con `--dry-run`, `--uninstall`, privilegi stampati | Linux provato in contenitore (stessi file di prima); macOS e Windows solo in modalità prova nella CI |
+| Installatori (`install.sh` Linux e macOS, `install.ps1`) con `--dry-run`, `--uninstall`, privilegi stampati | Linux provato in contenitore (stessi file di prima, più il socket di systemd e Node diretto nel servizio); macOS e Windows solo in modalità prova nella CI |
+| Linux: avvio dal telefono con il socket di systemd (indirizzi fissati all'installazione, mai `0.0.0.0`) | Provato in contenitore con `systemd-socket-activate`; non provato con il systemd utente di una sessione GNOME vera |
 | `npm run doctor` | Provato su Linux; macOS e Windows simulati |
 | macOS: LaunchAgent, Chrome, volume (`osascript`), sospendi (`pmset sleepnow`), mouse (ponte JXA, Accessibilità), app per il doppio clic | **Scritto, non provato su un Mac** |
 | Windows: attività pianificata con supervisore, un solo PowerShell per mouse/volume/sospensione (`scripts/bridge-win32.ps1`), firewall Privato | **Scritto, non provato su un Windows** |

@@ -61,7 +61,7 @@ Solo ciò che ha girato davvero. «CI» = GitHub Actions su questo branch.
 |---|---|---|
 | `npm test` | Linux, qui (contenitore senza schermo, 4 core) | 339 prove: 335 ok, 2 saltate, fallisce solo `dpad-real` (dipende dall'ambiente: finestra headless alta 487 px) |
 | `npm test` in CI, Ubuntu | commit 51f7d7d | verde: 339 prove, 337 ok, 2 saltate (sul 3395194 era fallita «migrazione…», difetto della prova corretto in ea261e8, vedi sotto) |
-| `npm test` in CI, Windows | commit 3bdc161, 3395194 e 51f7d7d | verde (51f7d7d: 318 prove, 305 ok, 13 saltate), lock di istanza unica compreso; `install.ps1 -DryRun` (PowerShell 5.1) ok |
+| `npm test` in CI, Windows | commit 3bdc161, 3395194 e 51f7d7d | verde (51f7d7d: 318 prove, 303 ok, 15 saltate), lock di istanza unica compreso; `install.ps1 -DryRun` (PowerShell 5.1) ok |
 | `npm test` in CI, macOS | commit c461722 (`macos-latest`) e 3395194 (`macos-15`); **non** sul 51f7d7d (annullato in coda, vedi Note sulla CI) | verde: 318 prove sul 3395194, 302 ok, 16 saltate con il motivo (nessun Chrome trovato dalle prove, 127.0.0.2 assente, parti solo Linux), 0 fallite; `./install.sh --dry-run` ok con la bash 3.2 di macOS |
 | Avvio dal telefono (socket) | Linux, qui, con `systemd-socket-activate` e `node --import tsx src/main.ts` | la prima richiesta avvia il server e riceve 200 dopo ~0,5 s; `0.0.0.0`, un indirizzo non privato e la porta sbagliata rifiutati; i processi figli non ricevono i socket |
 | `install.sh` con il socket | Linux, qui, HOME finta e comandi finti | socket con 127.0.0.1 e l'indirizzo rilevato (senza rete: solo 127.0.0.1); servizio con Node diretto; `systemd-analyze verify` senza errori sull'unità del socket |
